@@ -1,0 +1,377 @@
+[
+  {
+    "id": "SpeechJS",
+    "name": "SpeechJS",
+    "purpose": "runtime",
+    "directory": "runtimes/transformers",
+    "legacy": "speech",
+    "revision": "2.17.2",
+    "source": "https://registry.npmjs.org/@xenova/transformers/-/transformers-2.17.2.tgz",
+    "integrity": "lZmHqzrVIkSvZdKZEx7IYY51TK0WDrC8eR0c5IMnBsO8di8are1zzw8BlLhyO2TklZKLN5UffNGs1IJwT6oOqQ==",
+    "files": [
+      {
+        "name": "transformers.min.js",
+        "size": 897938,
+        "sha256": "bcf7cf304e51f470ed59409622b9d6ffbad80dfcf5baf6a40c919e4b9c4ff812"
+      }
+    ]
+  },
+  {
+    "id": "SpeechWasm",
+    "name": "SpeechWasm",
+    "purpose": "runtime",
+    "directory": "runtimes/wasm",
+    "legacy": "speech",
+    "revision": "1.14.0",
+    "source": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.14.0.tgz",
+    "integrity": "Kcqf43UMfW8mCydVGcX9OMXI2VN17c0p6XvR7IPSZzBf/6lteBzXHvcEVWDPmCKuGombl997HgLqj91F11DzXw==",
+    "files": [
+      {
+        "name": "ort-wasm-simd.wasm",
+        "size": 10014674,
+        "sha256": "9bd07bababc65f53d061f457233eeae501be7ceb8a2adb9eef52d87fe776d865"
+      },
+      {
+        "name": "ort-wasm.wasm",
+        "size": 9223228,
+        "sha256": "bbdcb6b3c7d294577d806077630460be4e13ca35a345acb5e81188e9649fa74a"
+      }
+    ]
+  },
+  {
+    "id": "BrowserJS",
+    "name": "BrowserJS",
+    "purpose": "runtime",
+    "directory": "runtimes/onnxruntime-web",
+    "legacy": null,
+    "revision": "3.7.6",
+    "source": "https://registry.npmjs.org/@huggingface/transformers/-/transformers-3.7.6.tgz",
+    "integrity": "OYlIRY8vj8r/pNx2CdXcDHz4KqpEC+bUMKzdVW5Dx//gp4XRmK+/g8as0h3cssRQYT0vG1A6VCfZy8SV0F4RDQ==",
+    "files": [
+      {
+        "name": "transformers.min.js",
+        "size": 876754,
+        "sha256": "13746ae88695b62e431fc5ebe3beb10a080d2081406047670639ce8c10a9ba25"
+      },
+      {
+        "name": "ort-wasm-simd-threaded.jsep.mjs",
+        "size": 44484,
+        "sha256": "08fb86ec433c78bfb032c5d84a68b8e8e5a8d81268fa39e24314179a5767a5b9"
+      },
+      {
+        "name": "ort-wasm-simd-threaded.jsep.wasm",
+        "size": 21596019,
+        "sha256": "c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39"
+      }
+    ]
+  },
+  {
+    "id": "Phi4Mini",
+    "name": "Phi-4 Mini Instruct",
+    "description": "General chat and documentation",
+    "purpose": "server",
+    "family": "Phi-4",
+    "directory": "models/server/phi-4-mini-instruct",
+    "legacy": "phi",
+    "providers": [
+      "cpu"
+    ],
+    "format": "INT4 RTN",
+    "context": 131072,
+    "license": "MIT",
+    "template": "Phi-4 Mini",
+    "dependencies": [],
+    "revision": "fc04c8f93df696602fd9f300a30d1bf2e3081347",
+    "source": "https://huggingface.co/microsoft/Phi-4-mini-instruct-onnx/resolve/fc04c8f93df696602fd9f300a30d1bf2e3081347/cpu_and_mobile/cpu-int4-rtn-block-32-acc-level-4",
+    "files": [
+      {
+        "name": "added_tokens.json",
+        "size": 249,
+        "sha256": "d4f2aceb0f20b71dd1f4bcc7e052e4412946bf281840b8f83d39f259571af486"
+      },
+      {
+        "name": "config.json",
+        "size": 2504,
+        "sha256": "ac65d86061d3d0d704ee2511fd0eb8713ef19eb6eedba17c3080a4165d5b933b"
+      },
+      {
+        "name": "genai_config.json",
+        "size": 1520,
+        "sha256": "0fcfa1e663f2bc867f8dc62fae65dd0924f0a4d68b43d1234df742dd19171470"
+      },
+      {
+        "name": "merges.txt",
+        "size": 2418348,
+        "sha256": "856ce61180bb689282eed6b3a6838bb1f438399be23aefe9d20eb379791fb4ad"
+      },
+      {
+        "name": "model.onnx",
+        "size": 52118230,
+        "sha256": "701aa5d185b6a782bc27104a990dd5b634fa507840b7c42f7ee6f1fb812d0b83"
+      },
+      {
+        "name": "model.onnx.data",
+        "size": 4856573952,
+        "sha256": "cb0267fa60befa1a4ade8c98b6d32a3d67f51abbd307c7f793f132e8d9092131"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 587,
+        "sha256": "aff38493227d813e29fcf8406e8e90062f1f031aa47d589325e9c31d89ac7cc3"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 2960,
+        "sha256": "c565326a315fbe62cda093a59d298828c8f3f823122661325f41f3ba577a7dec"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 15524095,
+        "sha256": "382cc235b56c725945e149cc25f191da667c836655efd0857b004320e90e91ea"
+      },
+      {
+        "name": "vocab.json",
+        "size": 3910310,
+        "sha256": "6cb65a857824fa6615bb1782d95d882617a8bbce1da0317118586b36f39e98bd"
+      }
+    ]
+  },
+  {
+    "id": "WhisperBaseEn",
+    "name": "Whisper Base.en",
+    "description": "English dictation on this device",
+    "purpose": "speech",
+    "family": "Whisper",
+    "directory": "models/speech/whisper-base.en",
+    "legacy": "speech/whisper-base.en",
+    "providers": [
+      "wasm"
+    ],
+    "format": "INT8",
+    "context": 448,
+    "license": "Apache-2.0 conversion (Whisper MIT)",
+    "template": "English transcription",
+    "dependencies": [
+      "SpeechJS",
+      "SpeechWasm"
+    ],
+    "revision": "95bf40a508535962c6483ead40270b2e32267508",
+    "source": "https://huggingface.co/Xenova/whisper-base.en/resolve/95bf40a508535962c6483ead40270b2e32267508",
+    "files": [
+      {
+        "name": "config.json",
+        "size": 2202,
+        "sha256": "5c390f2c6ba84ddeb7e362cd8b2123832911407850174e64d7081ccc36df2d64"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 1500,
+        "sha256": "1e57ed56ad1bd7f08a49ece7fe7daada674573805a35f8bdbbe68380aab5b1ee"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 339,
+        "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 835,
+        "sha256": "e082c1ad251541bf277967a703252cddd4bb37a71a43737e03d050c22ec08238"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 2128494,
+        "sha256": "c6ee8f089220a5b1188f6426456772572671c6141ae007eecb83c6a8349f5deb"
+      },
+      {
+        "name": "onnx/decoder_model_merged_quantized.onnx",
+        "size": 53707027,
+        "sha256": "a25afc5858a20aabb7652cb2d555996ebe10691a69bbdb423d5073d52f060325"
+      },
+      {
+        "name": "onnx/encoder_model_quantized.onnx",
+        "size": 23200856,
+        "sha256": "d0d4e59e2842617b39787cece73d7e8f76f99b1697d3386c0e682eca2269f4a1"
+      }
+    ]
+  },
+  {
+    "id": "WhisperSmallEn",
+    "name": "Whisper Small.en",
+    "description": "English dictation on this device",
+    "purpose": "speech",
+    "family": "Whisper",
+    "directory": "models/speech/whisper-small.en",
+    "legacy": null,
+    "providers": [
+      "wasm"
+    ],
+    "format": "INT8",
+    "context": 448,
+    "license": "Apache-2.0 conversion (Whisper MIT)",
+    "template": "English transcription",
+    "dependencies": [
+      "SpeechJS",
+      "SpeechWasm"
+    ],
+    "revision": "fa16a75f5d91e83ecb6a2ccb690f14d91ef00ca4",
+    "source": "https://huggingface.co/Xenova/whisper-small.en/resolve/fa16a75f5d91e83ecb6a2ccb690f14d91ef00ca4",
+    "files": [
+      {
+        "name": "added_tokens.json",
+        "size": 2082,
+        "sha256": "598c98875c01fe7ebd08ba6779f052f1136de6d36d9e7b99e04b432f78ecb28d"
+      },
+      {
+        "name": "config.json",
+        "size": 2208,
+        "sha256": "afddc76e1d6b2e13e5a85a385d55d272ed61f6797d7d32895492620387336cf6"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 1900,
+        "sha256": "dde54f4ed982cf4f57450f2d23eb5f97dd64dbc390c66a635a34a57e965b16a7"
+      },
+      {
+        "name": "onnx/decoder_model_merged_quantized.onnx",
+        "size": 156780181,
+        "sha256": "7cff5df61a1809654a5e62d89cbb99e8231b229f41412ab626a1d8fff77397ab"
+      },
+      {
+        "name": "onnx/encoder_model_quantized.onnx",
+        "size": 92324819,
+        "sha256": "dd37efa07dad7619592ef849a40317dcfd182a2e632275a53a023f02f685cfa7"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "size": 339,
+        "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 1717,
+        "sha256": "7da611d517fe29e77335b8d8384e71795fb7b37cbf95bdc3b5252fa7e09dd1f8"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 2128494,
+        "sha256": "c6ee8f089220a5b1188f6426456772572671c6141ae007eecb83c6a8349f5deb"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 835,
+        "sha256": "e082c1ad251541bf277967a703252cddd4bb37a71a43737e03d050c22ec08238"
+      }
+    ]
+  },
+  {
+    "id": "QwenCoder7B",
+    "name": "Qwen2.5 Coder 7B",
+    "description": "Code analysis and documentation",
+    "purpose": "server",
+    "family": "Qwen2.5",
+    "directory": "models/server/qwen2.5-coder-7b-instruct",
+    "legacy": null,
+    "providers": [
+      "cpu"
+    ],
+    "format": "GenAI ONNX (precision unverified)",
+    "context": 32768,
+    "license": "Apache-2.0 base (retain conversion notices)",
+    "template": "ChatML",
+    "dependencies": [],
+    "revision": "c6f41a152c7c7de6bf591b02c1eec6d1565c4696",
+    "source": "https://huggingface.co/elbruno/Qwen2.5-Coder-7B-Instruct-onnx/resolve/c6f41a152c7c7de6bf591b02c1eec6d1565c4696",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "size": 2561,
+        "sha256": "8aa40ce145adb73cb3a75194dc0224702a95850ec5275cabb728496bbd749fc6"
+      },
+      {
+        "name": "genai_config.json",
+        "size": 1570,
+        "sha256": "cce6c807d01cd5a51da010155f9ab605248ef3d63737361bb21ae8ad5f53bf37"
+      },
+      {
+        "name": "model.onnx",
+        "size": 221720,
+        "sha256": "e16ab9d88270cbe2423a33679bcb51de18762ee309790f2b43cd666779a6423e"
+      },
+      {
+        "name": "model.onnx.data",
+        "size": 6621691904,
+        "sha256": "f6d34a74927530617e86605e2d755e4996abee94c8cc16ac8cfdeab045801987"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11421892,
+        "sha256": "3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 693,
+        "sha256": "331f769bb4554b78bbbf7ad2a6a0c8831174f183708425147049add7d5516954"
+      }
+    ]
+  },
+  {
+    "id": "QwenCoder1_5B",
+    "name": "Qwen2.5 Coder 1.5B",
+    "description": "Code analysis and documentation",
+    "purpose": "browser",
+    "family": "Qwen2.5",
+    "directory": "models/browser/qwen2.5-coder-1.5b-instruct",
+    "legacy": null,
+    "providers": [
+      "wasm",
+      "webgpu"
+    ],
+    "format": "Q4",
+    "context": 32768,
+    "license": "Apache-2.0 base (retain conversion notices)",
+    "template": "ChatML",
+    "dependencies": [
+      "BrowserJS"
+    ],
+    "revision": "774cc908b6c2be23bc4e8d4e401e4f8b8fba7daf",
+    "source": "https://huggingface.co/onnx-community/Qwen2.5-Coder-1.5B-Instruct/resolve/774cc908b6c2be23bc4e8d4e401e4f8b8fba7daf",
+    "files": [
+      {
+        "name": "added_tokens.json",
+        "size": 605,
+        "sha256": "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b"
+      },
+      {
+        "name": "config.json",
+        "size": 948,
+        "sha256": "debf0b90deaf6cbcb066fc26e048d4f14414828114a206b09f263730b1ad7f3c"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 242,
+        "sha256": "0dc30d5b7f022dcbfaaef3e55340642208a3b0436214346caf1c522c009f699d"
+      },
+      {
+        "name": "onnx/model_q4.onnx",
+        "size": 1915754790,
+        "sha256": "3be13b6b30c1c152bd36e5a886a36800d404f56494c74e2fdf1d634d175372e1"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "size": 613,
+        "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11421896,
+        "sha256": "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 7849,
+        "sha256": "6a14243f0ae04884e597b3f032c05e15de9f417318fdcac24ab4e2680e691430"
+      }
+    ]
+  }
+]

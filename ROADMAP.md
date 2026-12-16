@@ -2,6 +2,12 @@
 
 Use a clean fictional Windows checkout for tests. Record commit, host, available RAM, CPU count, model revision and exact commands. Preserve a distinction between automated checks and manual validation.
 
+## Current browser-first sequence
+
+The active work covers VS Code (7), repository search (4), local inference (5), reviewed documentation (6) and IIS hosting (2). Dictation changes (3) are on hold. Visual Studio (8) and the offline VM release (9) are outside the current scope. See [PROGRESS.md](PROGRESS.md) for verified behaviour, limitations and remaining live checks.
+
+## Original acceptance references
+
 | Stage | Deliverable | Pass condition |
 | --- | --- | --- |
 | 1 | Browser to checkout | Authenticated tree, text preview, deterministic inventory draft and reviewed Markdown creation work without models. A second create cannot overwrite a file. |

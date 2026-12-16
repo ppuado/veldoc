@@ -1,2 +1,4 @@
-param([Parameter(Mandatory)][string[]]$Model,[string]$AssetRoot=$env:CodeAssistant__AssetRoot,[switch]$Force)
-& "$PSScriptRoot/Download-Assets.ps1" -Model $Model -AssetRoot $AssetRoot -Force:$Force
+param([switch]$All,[string[]]$Model,[string]$AssetRoot=$env:CodeAssistant__AssetRoot,
+    [switch]$Force,[Alias('WhatIf')][switch]$DryRun)
+if (!$Model -and !$All) { throw 'Choose -Model or -All.' }
+& "$PSScriptRoot/Download-Assets.ps1" @PSBoundParameters

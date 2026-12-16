@@ -1,41 +1,46 @@
 # Offline setup and operations
 
-## Prepare the laptop
+## Provision on the laptop
 
-Use a Windows x64 laptop with Git, Windows PowerShell 5.1 or PowerShell 7, curl.exe and tar.exe. Obtain a working tree from the approved source repository. From its root, run only the provisioning commands you need. Building and launching never download assets.
+From the repository root on a connected Windows x64 laptop, run the following in PowerShell 7 with the Windows curl.exe and tar.exe tools. The first command alone provisions all models and dependencies. No build, application startup or normal web request downloads external assets.
 
-```powershell
+~~~powershell
+.\scripts\Download-Assets.ps1 -All
+.\scripts\Test-Assets.ps1
+.\scripts\Export-Assets.ps1 -Destination D:\Transfer
+~~~
+
+Allow at least 24 GiB of free disk space for all groups and additional space on the transfer drive. The pinned installation contains 61 files totalling 19,776,608,782 bytes. Qwen shares Q4 weights between browser providers. Phi uses distinct WASM and WebGPU packages. Your local installation uses `assets\models` and `assets\runtimes`. Keep `assets\manifests\models.json` in source control. Only the manifest belongs in Git.
+
+Optional commands for planning and selective installs follow.
+
+~~~powershell
+.\scripts\Download-Assets.ps1 -All -DryRun
+.\scripts\Download-Runtimes.ps1 -All
+.\scripts\Download-Models.ps1 -All
 .\scripts\Download-Models.ps1 -Model WhisperBaseEn
 .\scripts\Download-Models.ps1 -Model WhisperSmallEn
 .\scripts\Download-Models.ps1 -Model Phi4Mini
+.\scripts\Download-Models.ps1 -Model Phi4MiniBrowser,Phi4MiniWebGPU
 .\scripts\Download-Models.ps1 -Model QwenCoder7B
 .\scripts\Download-Models.ps1 -Model QwenCoder1_5B
+.\scripts\Test-Assets.ps1 -Model WhisperBaseEn,WhisperSmallEn
+.\scripts\Export-Assets.ps1 -Model WhisperBaseEn,WhisperSmallEn -Destination D:\Transfer
+~~~
 
-# Alternatively provision all five candidates with their runtime dependencies
-.\scripts\Download-Assets.ps1 -All
-.\scripts\Test-Assets.ps1 -All
-.\scripts\Export-Assets.ps1 -All -Destination D:\Transfer
-```
+By default Test and Export check all seven model packages and runtimes. For a subset use `-Model` with the same IDs for download, verification and export. Runtime dependencies follow each selection. Use `-AssetRoot` or `CodeAssistant__AssetRoot` for a different directory. Provisioning checks existing files, including compatible profile downloads under `%LOCALAPPDATA%\CodeAssistant\assets` and hash-identical assets in other model directories. It can hard-link verified large profile weights on the same volume to avoid duplicate storage. Treat these files as immutable. Export creates independent copies.
 
-The default set is Whisper Base and Phi. For dictation alone use the following.
-
-```powershell
-.\scripts\Download-Assets.ps1 -Model WhisperBaseEn
-.\scripts\Test-Assets.ps1 -Model WhisperBaseEn
-.\scripts\Export-Assets.ps1 -Model WhisperBaseEn -Destination D:\Transfer
-```
-
-Use `-Model WhisperBaseEn,Phi4Mini` for selected groups, or `-All` for everything. With no explicit path, each group checks `assets` first and can reuse the earlier profile installation in `%LOCALAPPDATA%\CodeAssistant\assets`. Export normalises that layout into `Destination\assets`. Set `-AssetRoot` or `CodeAssistant__AssetRoot` to use only a particular directory. A partial group in the new layout takes precedence. Delete no working installation until its replacement has passed verification.
-
-[The manifest](../assets/manifests/models.json) pins the source URL, revision, individual byte lengths and SHA256 digests. A model URL is the source plus slash plus the file name. JavaScript packages use pinned registry archives with SHA512 checks and per-file verification. Rerun interrupted downloads to resume from partial files. If a mirror refuses resume, inspect and move the indicated partial file aside. Use `-Force` for a deliberate refresh. Reserve at least 16 GiB for all groups, more for export and replacements. Keep upstream licences and notices with transfers.
+The [manifest](../assets/manifests/models.json) pins each model URL prefix, revision, required file names, lengths and SHA256 digests. JavaScript packages use SHA512-checked registry archives and SHA256 checks on unpacked files. `-DryRun` or `-WhatIf` inspects without changing files. `-Force` requests replacement downloads at the pinned revision. Press Ctrl+C to interrupt and rerun to resume partial downloads. Incomplete files stay separate until verified. If the origin cannot resume a transfer the script retries it from the beginning. A failed check or download reports the component and exits with an error. Valid, missing and invalid counts describe the initial state. Installed and transferred bytes describe the result. Retain upstream licences and notices.
 
 | Group | Runtime and format | Evidence |
 | --- | --- | --- |
 | [Whisper Base.en](https://huggingface.co/Xenova/whisper-base.en) | English quantised encoder and merged decoder, Transformers.js 2.17.2, ONNX Runtime Web 1.14.0, WASM | Chrome synthetic speech tested |
-| [Whisper Small.en](https://huggingface.co/Xenova/whisper-small.en) | Separate weights, same browser worker | Manifest checked, load and recognition pending |
+| [Whisper Small.en](https://huggingface.co/Xenova/whisper-small.en) | Separate weights, same browser worker | Chrome synthetic speech and model switching tested |
 | [Phi-4 Mini](https://huggingface.co/microsoft/Phi-4-mini-instruct-onnx) | CPU INT4 RTN, GenAI 0.10.0, MIT | Local CPU inference tested |
-| [Qwen Coder 7B](https://huggingface.co/elbruno/Qwen2.5-Coder-7B-Instruct-onnx) | Qwen2 GenAI configuration, external weights, ChatML | Configuration inspected. Precision, packaging rights, load and answers need confirmation |
-| [Qwen Coder 1.5B](https://huggingface.co/onnx-community/Qwen2.5-Coder-1.5B-Instruct) | Self-contained q4 graph, Transformers.js 3.7.6 with matching ORT Web JSEP modules, WASM or WebGPU | Runtime hashes checked. Model inference pending |
+| [Phi-4 Mini browser](https://huggingface.co/onnx-community/Phi-4-mini-instruct-ONNX) | Transformers.js 3.7.6, Q4 graph and two external data files | Chrome WASM inference tested |
+| [Phi-4 Mini WebGPU](https://huggingface.co/webgpu/Phi-4-mini-instruct-ONNX-MHA) | Phi4MiniWebGPU, Q4F16 MHA graph with two external data files, 3,081,643,165 bytes | WebGPU shader-f16 required. Base model MIT. Conversion has no separate licence declaration. |
+| [Qwen Coder 7B](https://huggingface.co/elbruno/Qwen2.5-Coder-7B-Instruct-onnx) | GenAI INT4 MatMulNBits, external weights, ChatML | Server CPU inference tested. Confirm redistribution rights |
+| [Qwen Coder 1.5B](https://huggingface.co/onnx-community/Qwen2.5-Coder-1.5B-Instruct) | Self-contained q4 graph, Transformers.js 3.7.6 with matching ORT Web JSEP modules, WASM or WebGPU | Chrome inference tested with WASM and Intel WebGPU. Some operations use CPU |
 
 Whisper conversions identify Apache 2.0, upstream Whisper MIT. Qwen2.5 Coder 7B and 1.5B base releases use Apache 2.0. Confirm conversion terms before redistribution. Transformers.js uses Apache 2.0 and ONNX Runtime uses MIT. Browser and server conversions need different runtimes. To add a compatible conversion, add one manifest record with a unique ID and directory, the matching family, purpose, providers, dependencies, context, template and complete file list. Calculate digests on a trusted laptop with `Get-FileHash -Algorithm SHA256` and compare published hashes. Rebuild Web to embed the manifest. New formats or templates need an adapter and tests. Never add a server directory to a static mapping.
 
@@ -58,7 +63,7 @@ Local Kestrel uses a trusted development certificate and https://localhost:7143/
 
 ## Remote HTTPS and IIS
 
-Use one dedicated site and one authorised Windows identity per instance. This release has no multi-user grant editor. Deploy at the site root. Reserve a private settings directory outside the site, with Modify permission for the host identity. Create settings.json there from [the template](../config/settings.example.json). Obtain the intended user's SID by running `[Security.Principal.WindowsIdentity]::GetCurrent().User.Value` as that user. For each approved repository add an object with a unique `Id` from `[guid]::NewGuid().ToString('N')`, display `Name`, absolute `Root` and boolean `CreateDocs` and `UpdateDocs`. Updates require both grants. Choose only directories that the application identity may read. Allow writes to their chats subdirectories and, when needed, docs. A missing chats or docs folder requires permission to create it. Protect the data protection key ring, settings and backups. Retain the same account, keys and registration IDs to reopen saved conversations.
+See [IIS hosting and account validation](IIS.md) for the current configuration. Each authorised Windows SID has its own grant file. This release has no multi-user grant editor. Deploy at the site root. Reserve a private settings directory outside the site, with Modify permission for the host identity. Create settings.json there from [the template](../config/settings.example.json). Obtain the intended user's SID by running `[Security.Principal.WindowsIdentity]::GetCurrent().User.Value` as that user. For each approved repository add an object with a unique `Id` from `[guid]::NewGuid().ToString('N')`, display `Name`, absolute `Root` and boolean `CreateDocs` and `UpdateDocs`. Updates require both grants. Choose only directories that the application identity may read. Allow writes to their chats subdirectories and, when needed, docs. A missing chats or docs folder requires permission to create it. Protect the data protection key ring, settings and backups. Retain the same account, keys and registration IDs to reopen saved conversations.
 
 1. Install IIS Windows Authentication and the approved .NET 10 Hosting Bundle. Publish from source with `dotnet publish Web -c Release -o D:\Sites\Assistant`. Keep the generated web.config. Use an x64 application pool with No Managed Code, a dedicated low-privilege identity, Load User Profile enabled and a single worker process.
 2. Copy [the production example](../config/appsettings.Production.example.json) to appsettings.Production.json in the published site. Replace all examples with the actual DNS name, private settings and asset locations. Keep AllowedHosts, Origin and the IIS binding consistent. Only HTTPS origins without a path are accepted. Keep private files outside the publish directory. Grant read access to the asset directory.
@@ -68,7 +73,18 @@ Use one dedicated site and one authorised Windows identity per instance. This re
 
 ## Operate and verify
 
-Open **Models** to refresh installation state, check all digests, select defaults for the Windows account, adjust generation, or explicitly load and unload. Size checks distinguish missing files. A hash match alone does not prove runtime compatibility. The first load verifies server files and may take time. Server CPU keeps one resident model, with idle expiry controlled by `IdleMinutes`. Browser workers are page-local. Use **Reuse prompt** to compare models without submitting automatically. Prefer a fresh chat with the same attachments and instructions for comparison.
+Select defaults or override in the chat dropdowns. Expand each entry for resolved model and runtime directories, actual installed size and exact failed files. A missing dependency is repaired by re-running the download command for that model. Runtime errors remain visible for a retry. Browser inference is off unless explicitly allowed. The personal localhost profile can opt in with this file under `%LOCALAPPDATA%\CodeAssistant\personal.json`.
+
+~~~json
+{"CodeAssistant":{"AllowBrowserInference":true}}
+~~~
+
+Restart once after changing policy. The personal file applies only to loopback Kestrel with the default private settings location. An explicit `CodeAssistant__AllowBrowserInference` environment variable takes precedence. IIS and remote sites ignore personal.json. Set production policy in the deployment configuration. Never publish personal settings.
+
+Browser Phi uses its own model_q4.onnx and the two external data files declared in config.json. It uses the same role markers as Phi CPU. For Qwen, the browser reads the verified inline Q4 graph once per worker. It passes raw tensor views as external data to ONNX Runtime to reduce peak WASM allocation. The original graph stays unchanged on disk. See [ONNX Runtime Web memory limits](https://onnxruntime.ai/docs/tutorials/web/large-models.html). A browser with an inadequate GPU buffer limit can still try WASM. Close other tabs if memory is tight.
+
+
+Open **Models** to refresh installation state, check all digests, select defaults for the Windows account, adjust generation, or explicitly load and unload. Size checks distinguish missing files. A hash match alone does not prove runtime compatibility. The first load verifies server files and may take time. Server CPU keeps one resident model per active account, with idle expiry controlled by `IdleMinutes`. Browser workers are page-local. Use **Reuse prompt** to compare models without submitting automatically. Prefer a fresh chat with the same attachments and instructions for comparison.
 
 Generation defaults to greedy decoding with a 4,096-token budget including up to 512 generated tokens. The app accepts contexts up to 8,192. The active folder supplies bounded filenames and excerpts. At most two recent turns for the same folder are included. Oversized tokenised input is rejected. Shorten the question or raise the budget within the host's available memory. Phi uses its tokenizer's role and end markers without adding a BOS token. Qwen uses ChatML start, role newline and end markers. The runtime uses the pinned generation configuration for end tokens. Untrusted excerpts have role markers escaped. Inspect citations before relying on an answer.
 

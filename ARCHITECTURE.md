@@ -1,8 +1,12 @@
 # Architecture and contracts
 
+## Implemented web deployment
+
+The [IIS guide](docs/IIS.md) describes the supported personal and shared Windows modes. The site resolves the authenticated SID to its configured workspace, protected conversations, proposals, model preferences and syntax index. One CPU generation runs at a time. Each account can keep one model loaded until idle expiry. The SQLite cache stores protected parser output keyed by account, root, path and verified content version. Current text is read through the checkout boundary. The browser consumes newline-delimited chat snapshots and uses an authenticated change cursor per root. The VS Code package builds independently.
+
 ## Deployment
 
-One ASP.NET Core process hosts Razor Pages, versioned HTTP endpoints and SignalR notifications. Kestrel defaults to loopback HTTPS with authenticated personal access. For network use prefer IIS with Windows Authentication, anonymous access disabled and a site-specific user allowlist. Use a dedicated low-privilege app pool identity with explicit NTFS permissions. Browser identity and process identity are distinct. Enforce application grants even when the process can see more. Keep state outside both web root and repository. Explicitly separate authorised static speech assets from private server model storage.
+One ASP.NET Core process hosts Razor Pages, versioned HTTP endpoints and authenticated long-poll notifications. Kestrel defaults to loopback HTTPS with authenticated personal access. For network use prefer IIS with Windows Authentication, anonymous access disabled and a site-specific user allowlist. Use a dedicated low-privilege app pool identity with explicit NTFS permissions. Browser identity and process identity are distinct. Enforce application grants even when the process can see more. Keep state outside both web root and repository. Explicitly separate authorised static speech assets from private server model storage.
 
 Use Windows identity SID as the stable owner key. Scope workspaces, SQLite records, event subscriptions and reconnect cursors by identity and grants. Protect writes with antiforgery tokens for browser auth, same-origin restrictions and host validation. Do not trust identity headers, client paths, query-string bearer tokens or arbitrary origins. IDE clients use authenticated HTTPS with their own credentials or an approved user-bound pairing flow. Do not store tokens in checked-in settings. Recheck rights before returning stream data.
 
@@ -19,7 +23,7 @@ All routes start with /api/v1. Identifiers are opaque. Names and paths are relat
 | POST /repos/{r}/search | Return ranked file IDs, snippets, line numbers and versions |
 | POST /conversations | Start a user-owned thread with explicit scope |
 | POST /conversations/{c}/messages | Submit reviewed text and optional references, return job ID |
-| GET /conversations/{c}/events | Resume after a cursor, with authorised SignalR updates |
+| GET /conversations/{c}/events | Resume after a cursor, with authorised updates (design target) |
 | POST /repos/{r}/proposals | Validate relative destination and text, return immutable preview |
 | POST /repos/{r}/proposals/{p}/apply | Apply reviewed digest with idempotency key |
 | POST /jobs/{j}/cancel | Cancel authorised scan or generation |

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tests" />
+    <ProjectReference Include="..\Core\Core.csproj" />
+    <EmbeddedResource Include="../assets/manifests/models.json" LogicalName="models.json" />
+    <Content Remove=".codeassistant/**/*.json" />
+    <Content Include=".codeassistant/context/system.md;.codeassistant/templates/**/*.md;.codeassistant/templates/index.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="10.0.16" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.10.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,214 @@
+@page
+@inject Assistant.Workspace Workspace
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CodeAssistant · Chat</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/site.css" asp-append-version="true">
+<script defer src="/choices.js"></script>
+<script defer src="/site.js" asp-append-version="true"></script>
+<script defer src="/record.js"></script>
+<script defer src="/chats.js"></script>
+<script defer src="/context.js"></script>
+</head>
+<body>
+<aside>
+<header><b>&lt;/&gt;</b> CodeAssistant</header>
+<div class="row links"><a href="/Dictation" target="_blank">Dictation</a><a href="/Models">Models</a><a href="/Templates" target="_blank">Templates</a></div>
+<details id="rootPanel" open>
+<summary>Root folder</summary>
+<select id="repo" aria-label="Root folder" autocomplete="off">
+@foreach (var item in Workspace.List(Site.Owner(HttpContext)))
+{
+    var folder = Workspace.LocalFolder(Site.Owner(HttpContext), item.Id);
+    <option value="@item.Id" data-create="@(item.CreateDocs ? "true" : "false")"
+            data-update="@(item.UpdateDocs ? "true" : "false")" data-folder="@folder" data-name="@item.Name" title="@folder">@folder</option>
+}
+</select>
+<div class="folder">
+<code id="checkout"></code>
+<div class="row"><button id="addRoot" hidden="@(!Workspace.CanRegister)">Add folder</button><button id="copyFolder">Copy docs path</button></div>
+</div>
+</details>
+<div class="row"><strong>Files</strong><button id="refresh">Refresh</button></div>
+<small id="rootNotice" role="status" hidden>Another change was saved. Refresh to see the latest files.</small>
+<small id="fileLimit" hidden>Showing a partial tree. Select a narrower root to include more files.</small>
+<form id="searchForm"><input type="search" id="query" maxlength="120" placeholder="Search files and symbols" aria-label="Search files and symbols"><button>Find</button></form>
+<div class="row"><button id="rescan">Rescan</button><button id="clearIndex" title="Clear saved search data for this root">Clear index</button></div>
+<small id="searchState" role="status"></small>
+<nav id="tree" aria-label="Files"></nav>
+<small id="docsHint" hidden>Choose a template to create the missing docs folder.</small>
+<button id="documents" hidden>New Markdown file</button>
+</aside>
+<main>
+<div class="bar">
+<div class="chatIdentity"><strong id="chatName">New chat</strong><small id="chatStateLabel" role="status"></small></div>
+<button id="showContext">Context</button>
+<button id="renameChat" hidden>Rename</button>
+<button id="clear">New chat</button><button id="openChats">Saved chats</button>
+</div>
+<div class="scopeLine">Active root · <span id="location"></span></div>
+<div class="requestProgress" id="chatProgress" hidden><span role="status"></span><time></time></div>
+<section id="activity" hidden aria-live="polite">
+<strong id="step"></strong>
+<div id="destination"></div>
+<progress id="meter" aria-label="Draft progress"></progress>
+<small id="completed"></small>
+</section>
+<div id="conversation">
+<div id="welcome">
+<div class="mark" aria-hidden="true">›_</div>
+<h1>What do you want to work on?</h1>
+<p>Type or record a question about the active folder, or select specific files. Ask for Markdown drafts in chat and review them before saving.</p>
+</div>
+</div>
+<div class="compose">
+<div class="row selectors">
+<select id="languageChoice" aria-label="Language model and provider"></select>
+<select id="speechChoice" aria-label="Speech model"></select>
+<select id="microphones" aria-label="Microphone"><option value="">System default</option></select>
+</div>
+<details class="context"><summary id="contextLabel">Chat instructions</summary>
+<label for="instructions">Apply to every question and draft in this chat, across root folders</label>
+<textarea id="instructions" rows="2" maxlength="1200" placeholder="For example, write for a new maintainer and use British English."></textarea>
+<small>Only the current root supplies files and recent messages to the model. Instructions save with the chat after your first prompt.</small>
+</details>
+<div class="editor" id="composer" data-state="idle">
+<div id="attachments"></div>
+<textarea id="prompt" aria-label="Prompt" placeholder="Ask about your code…" rows="1" spellcheck="false" aria-describedby="keys"></textarea>
+<div class="actions">
+    <div id="clipboard">
+        <button id="inspect" title="Preview copy" aria-label="Preview copy">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Preview</span>
+        </button>
+        <button id="copy" title="Copy prompt" aria-label="Copy prompt">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15.5 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
+            <span>Copy</span>
+        </button>
+    </div>
+    <div id="recording" hidden>
+        <button id="stopVoice" title="Cancel dictation (Esc)" aria-label="Cancel dictation">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+        <span id="voicePhase" role="status"></span>
+        <canvas id="wave" height="32" width="480" aria-hidden="true"></canvas>
+        <time id="elapsed" aria-label="Recording duration">0:00</time>
+    </div>
+    <button id="voice" title="Dictate" aria-label="Start dictation" disabled>
+        <svg class="micIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11.5a7 7 0 0 0 14 0M12 19v3"/></svg>
+        <svg class="checkIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
+        <span class="spinner" aria-hidden="true"></span>
+    </button>
+    <button id="send" title="Send (Enter)" aria-label="Send prompt" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+    </button>
+    <button id="cancel" title="Stop response (Esc)" aria-label="Stop response" hidden disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor" stroke="none"/></svg>
+    </button>
+</div>
+</div>
+<small id="keys">Enter to send · Shift + Enter for a new line</small>
+<div class="row foot"><span id="status" role="status">Connecting…</span><button id="models">Model unavailable</button></div>
+</div>
+</main>
+<dialog id="contextDialog" aria-labelledby="contextHeading">
+<form method="dialog"><button>Close</button></form>
+<h2 id="contextHeading">Active context</h2>
+<p id="contextBudget"></p>
+<small>Estimate uses four characters per token. The final prompt also includes model formatting and, in chat, file excerpts selected at submission. The model checks the actual input before generation.</small>
+<p>To add instructions for this root, edit <code id="rootContextPath"></code> in VS Code. The next request reads it automatically.</p>
+<pre id="contextBody"></pre>
+</dialog>
+<dialog id="rootDialog">
+<form method="dialog"><button>Close</button></form>
+<h2>Use a root folder</h2>
+<form id="rootForm">
+<label>Full Windows path<input id="rootPath" placeholder="C:\Repos\My project" required autocomplete="off" spellcheck="false"></label>
+<p>Choose an existing local directory on this Windows host. The app will read supported files here and save new conversations in its .codeassistant/context/chats folder.</p>
+<label><input type="checkbox" id="grantDocs"> Allow reviewed Markdown creation in docs</label>
+<label><input type="checkbox" id="grantUpdates"> Also allow reviewed edits to existing Markdown in docs</label>
+<p id="rootError" role="alert"></p><button class="primary">Use folder</button>
+</form></dialog>
+<dialog id="renameDialog"><form method="dialog"><button>Close</button></form>
+<h2>Rename chat</h2>
+<form id="renameForm"><label>Chat name<input id="chatTitle" maxlength="100" required></label>
+<p id="renameError" role="alert"></p><button class="primary">Rename</button></form></dialog>
+<dialog id="chatDialog"><form method="dialog"><button>Close</button></form>
+<h2>Saved chats</h2><p id="chatStatus" role="status"></p><div id="chatList"></div></dialog>
+<dialog id="reader"><form method="dialog"><button>Close</button></form>
+<h2 id="title">File</h2><pre id="source"></pre>
+<button id="relationships">Find related files</button>
+<pre id="relatedText" hidden role="status"></pre>
+<div class="row"><button id="attach">Attach file text</button>
+<button id="fromFile" class="primary">Create Markdown for this file</button></div></dialog>
+<dialog id="full"><form method="dialog"><button>Close</button></form><h2>Full prompt</h2><pre id="combined"></pre></dialog>
+<dialog id="tools"><form method="dialog"><button>Close</button></form>
+<h2>Local tools</h2><h3 id="speechState"></h3><p>Whisper runs in this browser. Audio stays here. Stop recording to insert editable text. Copy uses only the clipboard.</p>
+<h3 id="chatState"></h3><p>Send submits your question and recent turns. The host reads current saved excerpts from attached files or selects likely matches automatically. Answers may contain errors. The model cannot edit files.</p>
+<p>Open <a href="/Models">Models</a> for offline installation status and settings.</p></dialog>
+<dialog id="docs" aria-labelledby="docHeading"><form method="dialog"><button id="closeDocs">Close</button></form>
+<h2 id="docHeading">New Markdown file</h2>
+<div class="requestProgress" id="draftProgress" hidden><span role="status"></span><time></time></div>
+<label class="draftModel">Draft model<select id="draftLanguage" aria-label="Draft model and provider"></select></label>
+<div class="row"><button id="draftContext">Context</button><button id="attachDocument" hidden>Attach saved Markdown to chat</button></div>
+<p id="manualScope"></p>
+<div id="docSource" hidden>
+<span id="docSourceLabel"></span>
+<button id="inspectSource" hidden>View source</button>
+<pre id="sourcePreview" hidden></pre>
+</div>
+<div class="docFields">
+<label id="templateLabel"><span id="templateCaption">Start from a template</span><select id="template"></select></label>
+<label>File name<input id="path" placeholder="release-notes.md" maxlength="120" autocomplete="off"></label>
+</div>
+<small id="templateHelp"><span id="guidance"></span> <a href="/Templates" target="_blank">View templates</a></small>
+<div id="editGrant" hidden>
+<small>Saving changes requires permission to edit existing Markdown in docs.</small>
+@if (Workspace.CanRegister) {
+    <button id="enableEdits">Enable reviewed edits for this root</button>
+}
+</div>
+<label id="briefLabel" for="brief">What should the document cover?</label>
+<div id="docComposer" class="editor" data-state="idle">
+<textarea id="brief" rows="4" maxlength="8000" placeholder="Type or dictate the topics, audience and level of detail…"></textarea>
+<div class="actions">
+<span id="docPhase" role="status"></span>
+<button id="docCancel" title="Cancel dictation" aria-label="Cancel dictation" hidden></button>
+<button id="docMic" title="Dictate instructions" aria-label="Dictate instructions"></button>
+<button id="compose">Generate draft</button>
+<button id="cancelDraft" aria-label="Stop generating draft" title="Stop generating draft" hidden></button>
+</div>
+</div>
+<small id="draftStats"></small>
+<p id="docStatus" role="status"></p>
+<button id="compareLatest" hidden>Compare latest version</button>
+<section id="latestSection" hidden>
+<h3>Latest saved version</h3>
+<pre id="latestText"></pre>
+<p>Your draft is below. Merge the changes you want to keep and review again.</p>
+</section>
+<label>Markdown<textarea id="draft" rows="8" placeholder="Write or edit your draft here…"></textarea></label>
+<button id="review" class="primary">Review creation</button>
+<button id="resetDraft">Clear draft</button>
+<section id="panel" hidden>
+<h2 id="scope"></h2>
+<div id="difference" hidden><h3>Changed lines</h3><pre id="changes"></pre></div><h3>Before</h3><pre id="before"></pre>
+<h3>After</h3><pre id="after"></pre>
+<p>Check for unsaved editor buffers. Other checkout users can see saved files.</p>
+<button class="primary" id="apply">Apply</button> <button id="discard">Discard review</button>
+</section></dialog>
+<dialog id="batchReview">
+<h2>Review new Markdown files</h2>
+<p id="batchScope"></p>
+<p>Only supported source files outside docs are included. Review the full text of each new file. Existing destinations are skipped. Each create is independent.</p>
+<small id="batchStats"></small>
+<p id="batchStatus" role="status"></p>
+<div id="previews"></div>
+<button class="primary" id="batchApply">Apply reviewed files</button>
+<button id="batchClose">Discard remaining</button>
+</dialog>
+</body></html>

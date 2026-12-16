@@ -1,0 +1,1 @@
+Document the Inventory deployment for a release operator. Identify the target, dependencies, permissions, configuration and ordered steps. Include success checks, failure symptoms and rollback options. Flag missing information instead of inventing commands.

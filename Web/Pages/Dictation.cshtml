@@ -1,0 +1,16 @@
+@page
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dictation · CodeAssistant</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/site.css">
+<script defer src="/choices.js"></script><script defer src="/dictation.js"></script><script defer src="/record.js"></script>
+</head><body class="standalone"><main>
+<div class="row"><a href="/">Chat</a><a href="/Models">Models</a></div>
+<h1>Dictation</h1><p>Speak for up to one minute. Whisper runs on this device. Review the text before copying or inserting it.</p>
+<div class="row"><label>Speech model<select id="speechChoice"></select></label>
+<label>Microphone<select id="microphones"><option value="">System default</option></select></label></div>
+<label for="prompt">Transcript</label><textarea rows="10" id="prompt" placeholder="Record or type here…"></textarea>
+<div class="row" id="composer">
+<button id="voice" class="primary" disabled>Record</button>
+<div id="recording" hidden><span id="voicePhase"></span><canvas id="wave" height="32" width="480"></canvas><time id="elapsed"></time><button id="stopVoice">Cancel</button></div>
+<button id="copy">Copy</button><button id="insert">Insert into chat</button><button id="erase">Clear</button></div>
+<p id="status" role="status"></p><dialog id="tools"><form method="dialog"><button>Close</button></form>Install a speech model on the <a href="/Models">Models page</a>.</dialog>
+</main></body></html>

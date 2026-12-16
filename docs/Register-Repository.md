@@ -1,0 +1,3 @@
+# Register-Repository.ps1
+
+This PowerShell script registers a new repository with Code Assistant. It takes the path to the repository folder, the display name for the repository, and optional flags to create or update documentation. The script first checks if the specified path is a valid local directory on a fixed drive root. It then iterates up the directory tree to ensure no linked directories are used. If the repository already exists, it updates its settings based on the provided parameters. Otherwise, it creates a new repository entry in the settings file. The script also outputs a message indicating that the repository has been registered and whether documentation creation is enabled.

@@ -1,0 +1,1 @@
+Explain the major components and their responsibilities. Trace data from entry points through processing and storage. Identify interfaces, external dependencies and operational constraints. Cite supporting paths. Separate observed behaviour from design assumptions.

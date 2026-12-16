@@ -1,6 +1,6 @@
 # Codex implementation prompts
 
-Run these in order in the CodeAssistant source repository. Review each diff and run any platform-specific checks before marking a stage complete. The initial task needs neither a model nor a real customer repository.
+These are the original implementation prompts. Resume from [PROGRESS.md](PROGRESS.md) and the revised [web-first roadmap](ROADMAP.md). Preserve working functionality and defer IDE integrations. Review each diff and run platform-specific checks before marking behaviour verified.
 
 ## First task
 

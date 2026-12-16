@@ -1,0 +1,1 @@
+Identify the SQL dialect and object type only when supported. Trace tables, joins, filters, grouping and sorting. Describe parameter types, defaults, result columns, aliases and any literal values. Explain writes, transactions, permissions and potential side effects. Give usage examples that match the actual statement or procedure. Do not assume data or execute SQL.

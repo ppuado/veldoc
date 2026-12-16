@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-NONCE'; script-src 'nonce-NONCE';">
+<style nonce="NONCE">
+body{padding:1rem;overflow-wrap:anywhere}
+nav,footer{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+button,input,textarea{font:inherit;padding:.5rem;border:1px solid var(--vscode-panel-border)}
+button{cursor:pointer;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
+button:disabled{opacity:.55;cursor:wait}
+.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
+input,textarea{background:var(--vscode-input-background);color:var(--vscode-input-foreground);width:100%;box-sizing:border-box;display:block;margin:.5rem 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--vscode-editor-font-family)}
+#status{color:var(--vscode-textLink-foreground)}
+#progress{width:100%}
+small{display:block;margin:.8rem 0}
+</style></head>
+<body>
+<nav><button id="new">New chat</button><button id="resume">Saved chats</button><button id="browser">Browser dictation</button><button id="copy">Copy browser link</button></nav>
+<small>Phi-4 Mini · Server CPU · Dictate in the browser and reopen the saved chat here.</small>
+<h2 id="title">New chat</h2>
+<div id="turns"></div>
+<section id="chat">
+<button id="detach" hidden></button>
+<textarea rows="4" maxlength="8000" id="prompt" aria-label="Prompt" placeholder="Ask about your code or request a Markdown edit"></textarea>
+<button id="ask" class="primary">Send</button>
+</section>
+<section id="editor" hidden>
+<label>File name under docs<input id="name"></label>
+<div id="latest" hidden><h3>Latest saved version</h3><pre id="saved"></pre></div>
+<label>Markdown<textarea id="text" rows="14"></textarea></label>
+<button id="review" class="primary">Review changes</button>
+</section>
+<section id="diff" hidden>
+<h3 id="path"></h3><h4>Before</h4><pre id="before"></pre><h4>After</h4><pre id="after"></pre>
+<button id="apply" class="primary">Apply</button> <button id="revise">Revise</button>
+</section>
+<button id="reload" hidden>Compare latest version</button>
+<button id="discard" hidden>Discard draft</button>
+<p id="status" role="status"></p>
+<progress id="progress" hidden aria-label="Processing"></progress>
+<script nonce="NONCE">
+const host=acquireVsCodeApi()
+const el=id=>document.getElementById(id)
+let reviewId
+for(const b of document.querySelectorAll('button')) b.onclick=()=>{
+    const action=b.id
+    const message={action}
+    if(action==='ask')message.text=el('prompt').value
+    if(action==='review'){message.name=el('name').value;message.text=el('text').value}
+    if(action==='apply')message.id=reviewId
+    host.postMessage(message)
+}
+function mode(name){
+    for(const id of ['chat','editor','diff'])el(id).hidden=name!==id
+    el('discard').hidden=name==='chat'
+    if(name==='chat')el('reload').hidden=el('latest').hidden=true
+}
+function line(tag,text){
+    const node=document.createElement(tag)
+    node.textContent=text
+    el('turns').append(node)
+    return node
+}
+window.addEventListener('message',({data:m})=>{
+    if(m.busy!==undefined){
+        el('progress').hidden=!m.busy
+        for(const input of document.querySelectorAll('button,input,textarea'))input.disabled=m.busy
+        if(m.busy)el('status').textContent=''
+    }
+    if(m.status)el('status').textContent=m.status
+    if(m.accepted)el('prompt').value=''
+    if(m.content){
+        el('title').textContent=m.content.title||'New chat'
+        el('turns').replaceChildren()
+        for(const [index,item] of m.content.items.entries()){
+            if(item.kind==='folder'){line('small','Root folder changed');continue}
+            line('strong',item.kind==='turn'?'You':'Result')
+            line('pre',item.text)
+            if(item.answer){line('strong','Assistant');line('pre',item.answer)}
+            if(item.repository===m.id)for(const name of item.sources||[]){
+                const ref=item.citations?.find(c=>c.path===name)
+                line('button',name+(ref?' · '+ref.line+'–'+ref.endLine:'')).onclick=()=>host.postMessage({action:'source',name,index})
+            }
+        }
+        el('detach').hidden=!m.attachment
+        el('detach').textContent='Remove attachment · '+m.attachment
+        el('prompt').scrollIntoView()
+    }
+    if(m.latest!==undefined){
+        el('latest').hidden=false
+        el('saved').textContent=m.latest
+    }
+    if(m.draft){
+        el('reload').hidden=!m.draft.locked
+        mode('editor')
+        el('name').value=m.draft.name
+        el('name').readOnly=m.draft.locked
+        el('text').value=m.draft.text
+        el('editor').scrollIntoView()
+    }
+    if(m.review){
+        mode('diff')
+        reviewId=m.review.id
+        el('path').textContent=m.review.path
+        el('before').textContent=m.review.before??'New document'
+        el('after').textContent=m.review.text
+        el('diff').scrollIntoView()
+    }
+    if(m.mode)mode(m.mode==='discard'?'chat':'editor')
+})
+host.postMessage({action:'ready'})
+</script></body></html>

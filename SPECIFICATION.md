@@ -1,5 +1,9 @@
 # Product specification
 
+## Current scope
+
+The [web-first roadmap](ROADMAP.md) supersedes conflicting original requirements below. Prioritise browser dictation, selectable models, authenticated server folders, local search and reviewed Markdown creation and updates. Store protected chat history in the first selected root’s chats directory and keep it out of source retrieval. The server owns all file access. Browser inference requires explicit administrator enablement. See [the current checkpoint](PROGRESS.md) for remaining validation.
+
 ## Principal workflow
 
 1. On the VM, open a real working tree in VS Code or Visual Studio. Register that checkout once in private server configuration with a display name and grants.

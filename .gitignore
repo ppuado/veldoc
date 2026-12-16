@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+*.pfx
+*.onnx
+*.gguf
+chats/
+assets/*
+!assets/manifests/
+!assets/manifests/*.json
+*.partial
+*.onnx.data
+*.onnx_data

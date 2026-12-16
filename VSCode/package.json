@@ -1,0 +1,74 @@
+{
+  "name": "veldoc-codeassistant",
+  "displayName": "CodeAssistant",
+  "publisher": "veldoc",
+  "description": "Work with local CodeAssistant chats and review Markdown changes.",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "main": "./extension.js",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "CodeAssistant",
+      "properties": {
+        "codeassistant.port": {
+          "type": "integer", "scope": "application", "minimum": 1024, "maximum": 65535, "default": 7143,
+          "description": "Local HTTPS service port. Reload the window after changing it."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "codeassistant.open",
+        "title": "Open Chat",
+        "category": "CodeAssistant"
+      },
+      {
+        "command": "codeassistant.selection",
+        "title": "Ask About Selection",
+        "category": "CodeAssistant"
+      },
+      {
+        "command": "codeassistant.file",
+        "title": "Ask About Active File",
+        "category": "CodeAssistant"
+      },
+      {
+        "command": "codeassistant.check",
+        "title": "Check Connection",
+        "category": "CodeAssistant"
+      },
+      {
+        "command": "codeassistant.microphone",
+        "title": "Open Browser Dictation",
+        "category": "CodeAssistant"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "codeassistant.selection",
+          "when": "editorHasSelection",
+          "group": "navigation@100"
+        },
+        {
+          "command": "codeassistant.file",
+          "when": "resourceScheme == file",
+          "group": "navigation@101"
+        }
+      ]
+    }
+  }
+}

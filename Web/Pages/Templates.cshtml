@@ -1,0 +1,45 @@
+@page
+@inject Assistant.Workspace Workspace
+@{
+    var user = Site.Owner(HttpContext);
+    var id = Request.Query["root"].FirstOrDefault() ?? Workspace.RootIds(user).FirstOrDefault();
+    var groups = Workspace.TemplateGroups(user,id);
+}
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Markdown templates · CodeAssistant</title>
+<link rel="stylesheet" href="/site.css">
+</head><body class="standalone"><main>
+<a href="/">Chat</a>
+<h1>Markdown templates</h1>
+<p><strong>[System]</strong> templates are shared across all folders. <strong>[Root]</strong> templates add choices for the selected folder only. Both remain available even when their names match.</p>
+<p>To add a Root template, create the Root directory shown below. Copy one entry from the System <code>index.json</code> into a new JSON array in the Root <code>index.json</code> and copy its template subfolder with template.md and context.md. Use extensions to select a template automatically for specific files. Edit the outline and model instructions, then refresh the file list. Set <code>sourceDefault</code> on one Root entry to make it the default for this folder.</p>
+<p>Generation combines the active folder and chat preferences with your instructions, the template guidance and the Markdown editor contents. Source-linked drafts always include a fresh excerpt of up to 4,500 characters. Existing Markdown opens without generating anything.</p>
+<p>Available fields include <code>{{project}}</code>, <code>{{projects}}</code>, <code>{{files}}</code>, <code>{{count}}</code> and <code>{{source}}</code>.</p>
+@foreach (var group in groups) {
+    <h2>@group.Scope</h2>
+    <code>@group.Directory</code>
+    @if (group.Invalid) {
+        <p role="alert">Cannot load this set. Check index.json and each referenced Markdown file.</p>
+    } else if (group.Items.Length == 0) {
+        <p>No templates configured here.</p>
+    }
+    @foreach (var item in group.Items) {
+    <details>
+    <summary>@item.DisplayName @(item.SourceDefault ? " · Source default" : "")</summary>
+    <p><code>@item.Template</code> suggests <code>docs/@item.File</code></p>
+    <h3>Model instructions</h3><p>@item.Instructions</p>
+    @if (item.Extensions is { Length: > 0 }) {
+        <p>Selected for @string.Join(", ", item.Extensions)</p>
+    }
+    @if (item.Context != null) {
+        <h3>Template context</h3><code>@item.ContextPath</code>
+        <pre>@item.Context</pre>
+    }
+    <h3>Starting Markdown</h3><pre>@item.Text</pre>
+    </details>
+}
+}
+</main></body></html>

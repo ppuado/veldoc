@@ -1,0 +1,8 @@
+[
+  {
+    "name": "Deployment",
+    "file": "deployment.md",
+    "template": "Deployment/template.md",
+    "instructions": "Explain how to deploy and verify Inventory."
+  }
+]

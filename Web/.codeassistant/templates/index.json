@@ -1,0 +1,52 @@
+[
+  {
+    "name": "Project overview",
+    "file": "README.md",
+    "template": "Overview/template.md",
+    "instructions": "Explain the project, its audience and how to get started. Identify missing setup information."
+  },
+  {
+    "name": "Architecture",
+    "file": "architecture.md",
+    "template": "Architecture/template.md",
+    "instructions": "Explain responsibilities, dependencies and the flow of data between components."
+  },
+  {
+    "name": "Runbook",
+    "file": "runbook.md",
+    "template": "Runbook/template.md",
+    "instructions": "Write operational steps, checks and recovery guidance. Do not invent commands."
+  },
+  {
+    "name": "File inventory",
+    "file": "inventory.md",
+    "template": "Inventory/template.md",
+    "instructions": "Preserve the listed paths and group files by their role if requested."
+  },
+  {
+    "name": "Purpose and usage",
+    "file": "usage.md",
+    "template": "Usage/template.md",
+    "instructions": "Write for someone using this file for the first time.",
+    "sourceDefault": true
+  },
+  {
+    "name": "PowerShell",
+    "file": "powershell.md",
+    "template": "PowerShell/template.md",
+    "extensions": [
+      ".ps1",
+      ".psm1"
+    ],
+    "instructions": "Explain script behaviour and show supported usage."
+  },
+  {
+    "name": "SQL",
+    "file": "sql.md",
+    "template": "SQL/template.md",
+    "extensions": [
+      ".sql"
+    ],
+    "instructions": "Explain the SQL and its effects, including results and usage."
+  }
+]

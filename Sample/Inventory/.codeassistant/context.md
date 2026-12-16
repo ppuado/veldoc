@@ -1,0 +1,1 @@
+Inventory is a fictional ASP.NET Core example. Write for a maintainer running it locally. Distinguish the HTTP endpoint, optional background worker and standalone SQL report. Explain which startup options are actually shown in the selected file. Do not assume a database connection or a production deployment.

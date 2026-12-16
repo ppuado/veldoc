@@ -275,7 +275,7 @@
     "providers": [
       "cpu"
     ],
-    "format": "GenAI ONNX (precision unverified)",
+    "format": "INT4 MatMulNBits",
     "context": 32768,
     "license": "Apache-2.0 base (retain conversion notices)",
     "template": "ChatML",
@@ -328,6 +328,7 @@
       "webgpu"
     ],
     "format": "Q4",
+    "minimumBufferBytes": 933494784,
     "context": 32768,
     "license": "Apache-2.0 base (retain conversion notices)",
     "template": "ChatML",
@@ -371,6 +372,133 @@
         "name": "tokenizer_config.json",
         "size": 7849,
         "sha256": "6a14243f0ae04884e597b3f032c05e15de9f417318fdcac24ab4e2680e691430"
+      }
+    ]
+  },
+  {
+    "id": "Phi4MiniBrowser",
+    "name": "Phi-4 Mini Instruct",
+    "description": "General chat and documentation on this device",
+    "purpose": "browser",
+    "family": "Phi-4",
+    "directory": "models/browser/phi-4-mini-instruct",
+    "legacy": null,
+    "providers": [
+      "wasm"
+    ],
+    "format": "Q4",
+    "context": 131072,
+    "license": "MIT",
+    "template": "Phi-4 Mini",
+    "dependencies": [
+      "BrowserJS"
+    ],
+    "revision": "e61f45fc5fabba2aee31ff85ba4cf99219b4bf28",
+    "source": "https://huggingface.co/onnx-community/Phi-4-mini-instruct-ONNX/resolve/e61f45fc5fabba2aee31ff85ba4cf99219b4bf28",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "size": 423,
+        "sha256": "febf589225c9728ab791f52e8897d7607a823d45368f0a4c92fa68997b40cce9"
+      },
+      {
+        "name": "config.json",
+        "size": 2735,
+        "sha256": "13f196a6d99bfe053c183adf47a8ff772b1d70802a1927206a705d3fd99b132f"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 168,
+        "sha256": "4d8c499900ee9a4c4b1bca1887bc5a5c5ac9b01a57a364f30c583cdd1019cc72"
+      },
+      {
+        "name": "onnx/model_q4.onnx",
+        "size": 52220822,
+        "sha256": "6bf600a41ee8503ee1a7ed572ba72888067eeaee6bd2200ae42d484fd86eedcb"
+      },
+      {
+        "name": "onnx/model_q4.onnx_data",
+        "size": 2087319552,
+        "sha256": "205a7f6a8a254ab8bf1bc1698fe740ec797e2ec64e5a792c650fe717b7554968"
+      },
+      {
+        "name": "onnx/model_q4.onnx_data_1",
+        "size": 678100992,
+        "sha256": "4e83ac7f6aa03d7d92c1785e92c3c62e9419ec5d740a7f411608d48ecdf00ecf"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 13303196,
+        "sha256": "9ca5aa723a31a7a122497e059bd48dd67a5bd03ad16b3ffcf16093fd3021c1eb"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 766,
+        "sha256": "e263ca0b737a5e1ffc6bcb8ca1b0c85ae7febc90ecbf1aac968170f0f79b4feb"
+      }
+    ]
+  },
+  {
+    "id": "Phi4MiniWebGPU",
+    "name": "Phi-4 Mini Instruct",
+    "description": "WebGPU MHA conversion with FP16 cache",
+    "purpose": "browser",
+    "family": "Phi-4",
+    "directory": "models/browser/phi-4-mini-webgpu",
+    "legacy": null,
+    "providers": [
+      "webgpu"
+    ],
+    "format": "Q4F16",
+    "minimumBufferBytes": 1229193216,
+    "context": 131072,
+    "license": "MIT (base model)",
+    "template": "Phi-4 Mini",
+    "dependencies": [
+      "BrowserJS"
+    ],
+    "revision": "dc4c1b18ebccbd39efcb993ee5fb8df7766e6f47",
+    "source": "https://huggingface.co/webgpu/Phi-4-mini-instruct-ONNX-MHA/resolve/dc4c1b18ebccbd39efcb993ee5fb8df7766e6f47",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "size": 423,
+        "sha256": "febf589225c9728ab791f52e8897d7607a823d45368f0a4c92fa68997b40cce9"
+      },
+      {
+        "name": "config.json",
+        "size": 2631,
+        "sha256": "3292ee2e055b5cfca90cc3aa9f7bf42dac401b5100570add010e2f86a909827d"
+      },
+      {
+        "name": "generation_config.json",
+        "size": 173,
+        "sha256": "e1d0f08ebc926d2d9e5244e784f197dd637cc80f091dbf4de109110df4deac01"
+      },
+      {
+        "name": "onnx/model_q4f16.onnx",
+        "size": 849814,
+        "sha256": "71e4e9e7b9d216b720e802acac7ef36d50dc253b860d7a5599e10482276351cd"
+      },
+      {
+        "name": "onnx/model_q4f16.onnx_data",
+        "size": 2093094912,
+        "sha256": "89e17f87c1109f4d9f71350deb4104c05f90803a0b1f07d5e7fdd34b69e3ec24"
+      },
+      {
+        "name": "onnx/model_q4f16.onnx_data_1",
+        "size": 974389248,
+        "sha256": "44838ae340ab4e836d488977aea082a9be1978800466a96a266c593bc947010e"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 13303003,
+        "sha256": "b5ee8c0b1f9862ab7052a99edd2f8f3e69258b2d2670c5880bb44d3fc0599c4c"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 2961,
+        "sha256": "326fdfaa6e5f59637772f07df12d0a4925ee8f935ec4da7acda5e949db2642fb"
       }
     ]
   }

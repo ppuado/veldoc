@@ -1,0 +1,1 @@
+Write for the operator who will carry out the procedure. Include prerequisites, permissions, ordered steps, expected results, safe checks, failure symptoms, recovery and escalation criteria. Flag irreversible operations.

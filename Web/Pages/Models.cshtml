@@ -1,0 +1,20 @@
+@page
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Models · CodeAssistant</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/site.css">
+<script defer src="/choices.js"></script><script defer src="/models.js"></script>
+</head><body class="standalone"><main>
+<div class="row"><a href="/">Chat</a><a href="/Dictation">Dictation</a></div>
+<h1>Local models</h1>
+<div class="row"><label>Language and provider<select id="languageChoice"></select></label>
+<label>Speech · browser WASM<select id="speechChoice"></select></label></div>
+<fieldset><legend>Generation</legend>
+<div id="generation" class="row"></div>
+<small>Temperature 0 selects greedy decoding. Context includes the answer. Keep a smaller context on shared machines.</small></fieldset>
+<div class="row"><button id="use" class="primary">Use in this tab</button><button id="defaults">Set as defaults</button>
+<button id="load">Load language</button><button id="loadSpeech">Load speech</button><button id="unload">Unload</button></div>
+<p id="status" role="status"></p><small id="resident"></small>
+<h2>Installed and available</h2>
+<div class="row"><button id="refresh">Refresh</button><button id="verify">Check SHA256</button></div>
+<div id="inventory"></div>
+<p>Provision missing files on the connected laptop using Download-Models.ps1 and transfer verified assets. No downloads start here. Browser workers release memory when you leave the page.</p>
+</main></body></html>

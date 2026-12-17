@@ -41,6 +41,59 @@ function Publish-Asset($part,$target) {
     if (Test-Path -LiteralPath $target) { [IO.File]::Replace($part,$target,[System.Management.Automation.Language.NullString]::Value) }
     else { [IO.File]::Move($part,$target) }
 }
+function Request-WindowsAsset([uri]$Url,$Part,[long]$Offset) {
+    Add-Type -AssemblyName System.Net.Http
+    $handler=[Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect=$false
+    $handler.Proxy=[Net.WebRequest]::GetSystemWebProxy()
+    $handler.Proxy.Credentials=[Net.CredentialCache]::DefaultNetworkCredentials
+    $client=[Net.Http.HttpClient]::new($handler)
+    $client.Timeout=[TimeSpan]::FromSeconds(60)
+    try {
+        for($hop=0;$hop -lt 8;$hop++){
+            if($Url.Scheme -ne 'https'){throw 'Blocked non-HTTPS redirect.'}
+            $request=[Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get,$Url)
+            $response=$null
+            try {
+                Write-Host "Connecting to $($Url.Host)"
+                if($Offset){$request.Headers.Range=[Net.Http.Headers.RangeHeaderValue]::new($Offset,$null)}
+                $response=$client.SendAsync($request,[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+                $status=[int]$response.StatusCode
+                Write-Host "$($Url.Host) HTTP $status"
+                if($status -in 301,302,303,307,308){
+                    $Url=[uri]::new($Url,$response.Headers.Location)
+                    continue
+                }
+                if($status -eq 416 -and $Offset){return 33}
+                if($status -notin 200,206){throw "HTTP $status"}
+                if(!$Part){return 0}
+                $mode=[IO.FileMode]::Create
+                if($status -eq 206){
+                    if($response.Content.Headers.ContentRange.From -ne $Offset){throw 'Unexpected range'}
+                    if($Offset){$mode=[IO.FileMode]::Append}
+                }
+                $inputStream=$response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+                $outputStream=[IO.File]::Open($Part,$mode,[IO.FileAccess]::Write)
+                try {
+                    $buffer=[byte[]]::new(131072)
+                    $total=$outputStream.Position
+                    while($true){
+                        $timer=[Threading.CancellationTokenSource]::new(120000)
+                        try {$count=$inputStream.ReadAsync($buffer,0,$buffer.Length,$timer.Token).GetAwaiter().GetResult()}
+                        finally {$timer.Dispose()}
+                        if(!$count){break}
+                        $outputStream.Write($buffer,0,$count)
+                        $total+=$count
+                        if($total % 32MB -lt $count){Write-Host "$([int]($total/1MB)) MiB received"}
+                    }
+                } finally {$outputStream.Dispose()}
+                return 0
+            } catch {throw "$($Url.Host) - $($_.Exception.GetBaseException().Message.Split('?')[0])"}
+            finally {if($response){$response.Dispose()};$request.Dispose()}
+        }
+        throw 'Too many redirects.'
+    } finally {$client.Dispose()}
+}
 function Receive-Asset($url,$part,$file,$item,$row) {
     $archive = !$file
     for ($attempt=0; $attempt -lt 2; $attempt++) {
@@ -53,8 +106,12 @@ function Receive-Asset($url,$part,$file,$item,$row) {
         $argsList = @('--fail','--location','--progress-bar','--proto','=https','--proto-redir','=https',
             '--retry','4','--connect-timeout','30','--speed-limit','1024','--speed-time','120','--output',$part)
         if ($offset) { $argsList += @('--continue-at','-') }
-        curl.exe @argsList $url
-        $code = $LASTEXITCODE
+        if($WindowsProxy){
+            $code=Request-WindowsAsset $url $part $offset
+        } else {
+            curl.exe @argsList $url
+            $code = $LASTEXITCODE
+        }
         if (Test-Path -LiteralPath $part) {
             $row.Transferred += [math]::Max([long]0, [long]((Get-Item -LiteralPath $part).Length-$offset))
         }

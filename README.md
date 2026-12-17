@@ -13,6 +13,8 @@ Run `.\scripts\Build-AssetDownloader.ps1` to generate a standalone script in Dow
 .\Get-VelDocAssets.ps1 -VerifyOnly
 ~~~
 
+If curl cannot connect on a managed laptop, run `.\Get-VelDocAssets.ps1 -TestConnection` to trace HTTPS redirects using the Windows system proxy. This requests headers without saving model files. Retry with `.\Get-VelDocAssets.ps1 -WindowsProxy` to use those settings and the current account for proxy authentication. Include `-Include7B` on both commands if required. Keep the revision after `/resolve/` intact. Large files can redirect to a different hostname. Report the failing host and HTTP status to IT, omitting signed URLs.
+
 The default bundle in `%USERPROFILE%\Downloads\VelDoc_assets\assets` contains Whisper Small.en, Qwen2.5-Coder 1.5B Instruct for the browser, their Transformers.js and WASM runtimes and the project manifest. Append `-Include7B` to both commands for Qwen2.5-Coder 7B Instruct on the server and VS Code. Rerun after interruptions to resume. Valid files are reused. Existing extra files are retained. Use an empty destination for a clean subset. Windows curl.exe and tar.exe must be available. Network policy must allow registry.npmjs.org, huggingface.co and their HTTPS download redirects.
 
 Transfer the entire VelDoc_assets folder. Verify against the matching checkout on the restricted machine from the repository root, replacing the drive path as needed.

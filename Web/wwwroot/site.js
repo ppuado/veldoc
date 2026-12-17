@@ -182,7 +182,7 @@ function syncComposer() {
     el('voice').title = label
     el('voice').setAttribute('aria-label',label)
     el('send').hidden = busy || dictating
-    el('send').disabled = busy || dictating || !available.chat || !repo.value || !hasText
+    el('send').disabled = busy || dictating || !repo.value || !hasText
     el('cancel').hidden = !busy || el('cancel').disabled
     el('keys').hidden = busy || dictating
     for (const region of document.querySelectorAll('aside,.bar,.context,#attachments,.foot button'))
@@ -309,7 +309,7 @@ el('template').onchange = () => {
 el('resetDraft').onclick = () => { resetDraft(); path.focus() }
 if (el('enableEdits')) el('enableEdits').onclick = () => {
     const folder = repo.selectedOptions[0].dataset.folder
-    if (!confirm('Allow reviewed edits to existing Markdown in ' + docsFolder() + '? This permission persists. Each change still requires review and Apply.')) return
+    if (!confirm('Allow reviewed edits, moves and recoverable removal of Markdown in ' + docsFolder() + '? This permission persists. Each change still requires review and Apply.')) return
     run(async () => {
         const result = await api('/workspaces','POST',{path:folder, createDocs:true, updateDocs:true})
         if (result.id !== repo.value || !result.updateDocs) throw new Error('Unable to enable edits. Reload and check folder permissions.')
@@ -596,7 +596,11 @@ function renderTree(entries) {
         node.title = entry.path
         node.append(treeIcon('file'),entry.snippet == null ? name :
             entry.path + (entry.line ? ' · '+entry.line : '') + '\n' + entry.snippet)
-        node.onclick = () => run(async () => {
+        node.onclick = () => run(() => openEntry(entry))
+        parent.append(node)
+    }
+}
+async function openEntry(entry) {
             let file
             if (/^docs\/.+\.md$/i.test(entry.path)) {
                 const {existing,target,match} = await api(base() + '/markdown/' + entry.id)
@@ -625,9 +629,6 @@ function renderTree(entries) {
                 mark.scrollIntoView({block:'center'})
             }
             statusText('Saved text · sensitive lines may be redacted')
-        })
-        parent.append(node)
-    }
 }
 function clearAttachments() {
     attached.clear()
@@ -663,7 +664,7 @@ async function reviewDraft() {
     await discard()
     const url = base() + '/proposals'
     if (!path.value.trim() || !draft.value.trim()) return statusText('Enter a file name and Markdown text.')
-    let name = path.value.replace(/^docs[\\/]/i, '')
+    let name = path.value.replaceAll('\\','/').replace(/^docs\//i, '')
     name = editing ? editing.path.slice(5) : name.replace(/\.md$/i, '') + '.md'
     if (documentSource) {
         if (draft.value.replace(documentSource.header, "").replace(documentSource.link, '').trim() === '') return statusText('Enter Markdown text after the source link.')
@@ -675,7 +676,7 @@ async function reviewDraft() {
     const result = await api(url, 'POST', {path:'docs/' + name, text, createFolder:needsDocs, version:editing?.version})
     pending = {url:url + '/' + result.id, digest:result.digest, key:crypto.randomUUID()}
     el('scope').textContent = (result.createFolder ? 'Create folder and file · ' : 'Create ') + onDisk(result.path)
-    el('before').textContent = result.createFolder ? 'The docs directory and file are both absent.' : 'File absent'
+    el('before').textContent = result.createFolder ? 'Create folders: ' + result.folders.join(', ') + '\nFile absent' : 'File absent'
     el('difference').hidden = result.before == null
     if (result.before != null) {
         el('scope').textContent = 'Update ' + onDisk(result.path)
@@ -700,7 +701,7 @@ el('apply').onclick = () => run(async () => {
     resetDraft()
     el('docs').close()
     let result = operation + ' and verified ' + onDisk(receipt.path)
-    openFolders().add('docs')
+    expandParents(receipt.path)
     try { await refresh() } catch { result += '. Refresh failed.' }
     el('welcome').hidden = true
     await addChatItem({kind:'result', text:result})
@@ -811,6 +812,55 @@ function bubble(label, text) {
     return article
 }
 el('send').onclick = () => run(sendPrompt)
+function expandParents(path) {
+    const parts=path.split('/')
+    for(let i=1;i<parts.length;i++) openFolders().add(parts.slice(0,i).join('/'))
+}
+function reviewAction(review) {
+    const dialog=el('fileAction')
+    const url=base()+'/proposals/'+review.id
+    const key=crypto.randomUUID()
+    const trash=review.operation==='trash'
+    el('trashConfirm').hidden=!trash
+    el('trashPath').value=''
+    el('actionTitle').textContent=trash?'Move Markdown to recoverable trash':review.from?'Move Markdown file':'Create folder'
+    el('actionSummary').textContent=[
+        'Root · '+onDisk(''),
+        review.from && 'From · '+review.from,
+        'Destination · '+review.path,
+        review.folders.length && 'Create folders · '+review.folders.join(', '),
+        review.from && review.text!==review.before && 'Update the relative link in the source header.'
+    ].filter(Boolean).join('\n')
+    el('actionContents').hidden=!review.from
+    el('actionContents').open=!!review.from && review.text!==review.before
+    el('actionBefore').textContent=review.before||''
+    el('actionAfter').textContent=review.text
+    el('actionState').textContent='Nothing written. Review expires in ten minutes.'
+    dialog.oncancel=e=>{e.preventDefault();if(!request)el('discardAction').click()}
+    el('discardAction').onclick=()=>run(async()=>{
+        dialog.close()
+        await api(url,'DELETE')
+        statusText('Review discarded. No changes made.')
+    })
+    el('applyAction').onclick=()=>run(async()=>{
+        try {
+            const confirmPath=trash?el('trashPath').value:undefined
+            if(trash && confirmPath!==review.from) {
+                el('actionState').textContent='Enter '+review.from+' exactly as shown. Nothing changed.'
+                return
+            }
+            const receipt=await api(url+'/apply','POST',{digest:review.digest,key,confirmPath})
+            dialog.close()
+            expandParents(receipt.path)
+            clearAttachments()
+            const text=review.from?'Moved '+review.from+' to '+receipt.path:'Created folder '+receipt.path
+            await refresh()
+            await addChatItem({kind:'result',text})
+            statusText(text)
+        } catch(error) { el('actionState').textContent=error.message;throw error }
+    },true)
+    dialog.showModal()
+}
 async function sendPrompt() {
     const question = el('prompt').value.trim()
     if (!question) return statusText('Enter a prompt first.')
@@ -837,6 +887,17 @@ async function sendPrompt() {
         await autosave()
         answered = true
         el('prompt').value = ''
+        if(result.suggestion) el('prompt').value=result.suggestion
+        if(result.openFile) return await openEntry(result.openFile)
+        if(result.actionReview) return reviewAction(result.actionReview)
+        if(result.newPath) {
+            if(openEditor(null,question)) {
+                path.value=result.newPath.slice(5)
+                draft.value='# '+path.value.split('/').pop().slice(0,-3)+'\n\n'
+                draft.focus()
+            }
+            return
+        }
         if (result.editDocumentId) {
             startProgress('Opening saved Markdown')
             const {existing,target,match} = await api(base() + '/markdown/' + result.editDocumentId)

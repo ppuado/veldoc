@@ -89,52 +89,84 @@ internal sealed class Checkout : IDisposable
         return Check(h, true);
     }
 
-    public string Docs(string name, bool createFolder = false)
+    static bool SafeDocumentPart(string part) =>
+        !part.StartsWith(' ') && !part.EndsWith(' ') && !part.Contains(" .") &&
+        Safe(part.Replace(' ','_')) && !Excluded(part);
+
+    internal static bool DocumentPath(string path, bool folder=false)
     {
-        var directory = Path.Combine(root, "docs");
-        if (createFolder)
-        {
-            if (Directory.EnumerateFileSystemEntries(root, "docs").Any()) throw new Failure(409);
-            return Identity + "/absent";
-        }
-        var key = Pin(directory).Key;
-        if (Directory.EnumerateFileSystemEntries(directory, name).Any())
-            throw new Failure(409);
-        return Identity + "/" + key;
+        var parts=path.Split('/');
+        return parts.Length >= (folder?1:2) && parts.Length <= (folder?10:11) &&
+            parts[0].Equals("docs",StringComparison.OrdinalIgnoreCase) &&
+            parts.All(SafeDocumentPart) &&
+            (folder || parts[^1].EndsWith(".md",StringComparison.OrdinalIgnoreCase));
     }
 
-    public void InitializeDocs(string name, byte[] bytes, CancellationToken token)
+    // Pin every existing ancestor. Include the first absent component in the review
+    // so a concurrently created directory cannot silently become the destination.
+    internal (string Identity,string[] Missing) Destination(string path,bool folder)
     {
-        var path = Path.Combine(root, "docs");
-        token.ThrowIfCancellationRequested();
-        // CreateDirectoryW fails if another writer won the race. Never adopt their directory.
-        if (!CreateDirectoryW(path, 0)) throw new Failure(409);
-        var identity = Pin(path).Key;
-        try { Publish(name, bytes, token); }
+        var parts=path.Split('/');
+        var directory=root;
+        var identity=Identity;
+        var missing=new List<string>();
+        for(int i=0;i<parts.Length;i++)
+        {
+            var leaf=i==parts.Length-1;
+            if(missing.Count==0 && Directory.EnumerateFileSystemEntries(directory,parts[i]).Any())
+            {
+                if(leaf) throw new Failure(409);
+                directory=Path.Combine(directory,parts[i]);
+                var parent=Pin(directory);
+                if((parent.Attributes & (uint)(FileAttributes.Hidden|FileAttributes.System))!=0) throw new Failure(409);
+                identity+="/"+parent.Key;
+            }
+            else if(!leaf || folder) missing.Add(string.Join("/",parts.Take(i+1)));
+        }
+        return (identity,missing.ToArray());
+    }
+
+    internal void Materialize(string[] folders,Action complete,CancellationToken token)
+    {
+        var created=new Stack<(string Path,string Key)>();
+        try
+        {
+            foreach(var folder in folders)
+            {
+                token.ThrowIfCancellationRequested();
+                var path=Path.Combine(root,folder);
+                if(!CreateDirectoryW(path,0)) throw new Failure(409);
+                created.Push((path,Pin(path).Key));
+            }
+            token.ThrowIfCancellationRequested();
+            complete();
+        }
         catch
         {
-            // Windows cannot rename the child while we hold DELETE on its parent.
-            // Reopen only on failure, verify identity again and remove only if empty.
-            parents.Pop().Dispose();
-            using var folder = CreateFileW(path, 0x10080, FileShare.Read, 0, 3, DirectoryFlag | OpenReparse, 0);
-            if (!folder.IsInvalid && Check(folder, true).Key == identity)
-                SetFileInformationByHandle(folder, 4, [1], 1);
+            // Remove only empty directories created here, after checking their identities.
+            foreach(var item in created)
+            {
+                parents.Pop().Dispose();
+                using var h=CreateFileW(item.Path,0x10080,FileShare.Read,0,3,DirectoryFlag|OpenReparse,0);
+                if(!h.IsInvalid && Check(h,true).Key==item.Key) SetFileInformationByHandle(h,4,[1],1);
+            }
             throw;
         }
     }
 
-    public void Publish(string name, byte[] bytes, CancellationToken token)
-        => PublishTo(Path.Combine(root, "docs"), name, bytes, token);
+    public void Publish(string path, byte[] bytes, CancellationToken token)
+        => PublishTo(Path.GetDirectoryName(Path.Combine(root,path))!,Path.GetFileName(path),bytes,token);
 
     // Hold the same exclusive handle from the conflict check through verification.
     // Reopening the name for replacement would let another writer race the check.
     public (string Identity, string Before) Existing(string name, string version,
-        string? expected = null, byte[]? replacement = null)
+        string? expected = null, byte[]? replacement = null, string? moveTo = null,
+        string[]? folders = null, CancellationToken token = default)
     {
-        var directory = Path.Combine(root,"docs");
-        var parent = Pin(directory);
+        var directory = root;
+        var parent = Check(parents.Peek(),true);
         var parts = name.Split('/');
-        if (parts.Length > 10 || !parts.All(Safe)) throw new Failure(400);
+        if (parts.Length > 11 || !(DocumentPath(name) || parts.All(Safe))) throw new Failure(400);
         foreach (var part in parts[..^1])
         {
             if (Excluded(part)) throw new Failure(400);
@@ -144,7 +176,7 @@ internal sealed class Checkout : IDisposable
         }
         name = parts[^1];
         using var file = CreateFileW(Path.Combine(directory,name),
-            replacement == null ? 0x80000000u : 0xC0000000u, 0, 0, 3, OpenReparse, 0);
+            (replacement == null ? 0x80000000u : 0xC0000000u) | (moveTo==null ? 0u : 0x10000u), 0, 0, 3, OpenReparse, 0);
         var info = Check(file,false);
         var identity = Identity + "/" + parent.Key + "/" + info.Key;
         if (expected != null && identity != expected || info.High != 0 || info.Low > 65536 ||
@@ -155,7 +187,7 @@ internal sealed class Checkout : IDisposable
         catch (DecoderFallbackException) { throw new Failure(409); }
         if (before.Contains('\0') || Workspace.Hash(before) != version || Redact(before) != before)
             throw new Failure(409);
-        if (replacement != null)
+        void Commit()
         {
             void Write(byte[] bytes)
             {
@@ -164,10 +196,30 @@ internal sealed class Checkout : IDisposable
                 RandomAccess.FlushToDisk(file);
                 Verify(file,bytes);
             }
-            try { Write(replacement); }
-            catch { Write(original); throw; }
+            try
+            {
+                if (replacement != null) Write(replacement);
+                if (moveTo!=null && !Rename(file,Path.Combine(root,moveTo))) throw new Failure(409);
+            }
+            catch
+            {
+                if (replacement != null) Write(original);
+                throw;
+            }
         }
+        if(moveTo!=null) Materialize(folders!,Commit,token);
+        else if(replacement!=null) Commit();
         return (identity,before);
+    }
+
+    static bool Rename(SafeFileHandle handle,string destination)
+    {
+        // FILE_RENAME_INFO on x64, ReplaceIfExists = FALSE.
+        var path=Encoding.Unicode.GetBytes(Path.GetFullPath(destination));
+        var data=new byte[24+path.Length];
+        BitConverter.GetBytes(path.Length).CopyTo(data,16);
+        path.CopyTo(data,20);
+        return SetFileInformationByHandle(handle,3,data,(uint)data.Length);
     }
 
     internal void PublishTo(string directory, string name, byte[] bytes, CancellationToken token)
@@ -181,13 +233,8 @@ internal sealed class Checkout : IDisposable
             RandomAccess.Write(h, bytes, 0);
             RandomAccess.FlushToDisk(h);
             Verify(h, bytes);
-            // FILE_RENAME_INFO on x64, ReplaceIfExists = FALSE.
-            var path = Encoding.Unicode.GetBytes(Path.Combine(directory, name));
-            var data = new byte[24 + path.Length];
-            BitConverter.GetBytes(path.Length).CopyTo(data, 16);
-            path.CopyTo(data, 20);
             token.ThrowIfCancellationRequested();
-            published = SetFileInformationByHandle(h, 3, data, (uint)data.Length);
+            published = Rename(h,Path.Combine(directory,name));
             if (!published) throw new Failure(409);
             Verify(h, bytes);
         }
@@ -296,13 +343,14 @@ internal sealed class Checkout : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (--remaining < 0) { Truncated = true; return; }
                 var part = Path.GetFileName(path);
-                if (!Safe(part) || Excluded(part))
+                var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+                if (relative.StartsWith("docs/",StringComparison.OrdinalIgnoreCase)
+                    ? !SafeDocumentPart(part) : !Safe(part) || Excluded(part))
                     continue;
                 try
                 {
                     var attributes = File.GetAttributes(path);
                     if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
-                    var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
                     if (attributes.HasFlag(FileAttributes.Directory))
                     {
                         if (depth >= 10) continue;

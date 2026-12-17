@@ -62,7 +62,7 @@
 <div id="welcome">
 <div class="mark" aria-hidden="true">›_</div>
 <h1>What do you want to work on?</h1>
-<p>Type or record a question about the active folder, or select specific files. Ask for Markdown drafts in chat and review them before saving.</p>
+<p>Ask about a file or try “Create folder docs/Guides”, “Open docs/overview.md” or “Move docs/overview.md to docs/Guides”. Review changes before applying.</p>
 </div>
 </div>
 <div class="compose">
@@ -129,8 +129,8 @@
 <form id="rootForm">
 <label>Full Windows path<input id="rootPath" placeholder="C:\Repos\My project" required autocomplete="off" spellcheck="false"></label>
 <p>Choose an existing local directory on this Windows host. The app will read supported files here and save new conversations in its .codeassistant/context/chats folder.</p>
-<label><input type="checkbox" id="grantDocs"> Allow reviewed Markdown creation in docs</label>
-<label><input type="checkbox" id="grantUpdates"> Also allow reviewed edits to existing Markdown in docs</label>
+<label><input type="checkbox" id="grantDocs"> Allow reviewed creation of folders and Markdown under docs</label>
+<label><input type="checkbox" id="grantUpdates"> Also allow reviewed Markdown edits, moves and recoverable removal under docs</label>
 <p id="rootError" role="alert"></p><button class="primary">Use folder</button>
 </form></dialog>
 <dialog id="renameDialog"><form method="dialog"><button>Close</button></form>
@@ -150,6 +150,16 @@
 <h2>Local tools</h2><h3 id="speechState"></h3><p>Whisper runs in this browser. Audio stays here. Stop recording to insert editable text. Copy uses only the clipboard.</p>
 <h3 id="chatState"></h3><p>Send submits your question and recent turns. The host reads current saved excerpts from attached files or selects likely matches automatically. Answers may contain errors. The model cannot edit files.</p>
 <p>Open <a href="/Models">Models</a> for offline installation status and settings.</p></dialog>
+<dialog id="fileAction" aria-labelledby="actionTitle">
+<h2 id="actionTitle"></h2>
+<pre id="actionSummary"></pre>
+<details id="actionContents"><summary>Review file contents</summary>
+<h3>Before</h3><pre id="actionBefore"></pre><h3>After</h3><pre id="actionAfter"></pre></details>
+<p id="actionState" role="status"></p>
+<label id="trashConfirm" hidden>Type the exact source path to confirm removal
+<input id="trashPath" autocomplete="off" spellcheck="false"></label>
+<div class="row"><button class="primary" id="applyAction">Apply</button><button id="discardAction">Discard</button></div>
+</dialog>
 <dialog id="docs" aria-labelledby="docHeading"><form method="dialog"><button id="closeDocs">Close</button></form>
 <h2 id="docHeading">New Markdown file</h2>
 <div class="requestProgress" id="draftProgress" hidden><span role="status"></span><time></time></div>
@@ -163,7 +173,7 @@
 </div>
 <div class="docFields">
 <label id="templateLabel"><span id="templateCaption">Start from a template</span><select id="template"></select></label>
-<label>File name<input id="path" placeholder="release-notes.md" maxlength="120" autocomplete="off"></label>
+<label>Path under docs<input id="path" placeholder="Guides/release-notes.md" maxlength="640" autocomplete="off"></label>
 </div>
 <small id="templateHelp"><span id="guidance"></span> <a href="/Templates" target="_blank">View templates</a></small>
 <div id="editGrant" hidden>

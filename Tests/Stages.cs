@@ -21,6 +21,41 @@ public sealed class Stages : IDisposable
     public void Dispose()=>Directory.Delete(folder,true);
 
     [Fact]
+    public void OtherMarkdownIsExistingOnlyAndRequiresAnExplicitGrant()
+    {
+        var settings=User("a");
+        var basic=new Workspace(settings,TimeProvider.System);
+        var editable=new Workspace(new("a",[settings.Repositories[0] with {UpdateOtherMarkdown=true}]),TimeProvider.System);
+        foreach (var name in new[]{"README.md","guide/Usage.MD"})
+        {
+            var file=Path.Combine(Root,name);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file,"# Original");
+            var original=editable.Read("a","one",new Entry(name,false).Id,default);
+            var draft=new Draft(name,"# Reviewed",Version:original.Version);
+            Assert.Equal(403,Assert.Throws<Failure>(()=>basic.Preview("a","one",draft,default)).Status);
+            var review=editable.Preview("a","one",draft,default);
+            Assert.Equal("# Original",File.ReadAllText(file));
+            editable.Apply("a","one",review.Id,new(review.Digest,Guid.NewGuid()),default);
+            Assert.Equal("# Reviewed",File.ReadAllText(file));
+            Assert.Equal(409,Assert.Throws<Failure>(()=>editable.Preview("a","one",draft,default)).Status);
+        }
+        Assert.Throws<Failure>(()=>editable.Preview("a","one",new("New.md","# No"),default));
+        foreach(var name in new[]{"../Other.md",".codeassistant/context.md","chats/messages.md","Worker.cs","nested\\foo.md"})
+            Assert.Throws<Failure>(()=>editable.Preview("a","one",new(name,"# No",Version:"x"),default));
+    }
+
+    [Fact]
+    public async Task CancellingDictationInvalidatesTheSingleUseTicket()
+    {
+        var inbox=new DictationInbox();
+        var key=inbox.Start();
+        var wait=inbox.Wait(key.Id,new CancellationToken(true));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>wait);
+        Assert.Throws<Failure>(()=>inbox.Insert(new(key.Id,"Attempt")));
+    }
+
+    [Fact]
     public void IndexReusesOnlyVerifiedEntriesAndRollsBackOnCancellation()
     {
         var cipher=new EphemeralDataProtectionProvider().CreateProtector("fixture");
@@ -129,6 +164,15 @@ public sealed class Stages : IDisposable
         }
         using var a=await Login("a");
         using var b=await Login("b");
+        var ticket=await (await a.PostAsync("dictation/start",null)).Content.ReadFromJsonAsync<DictationKey>();
+        var insertion=new DictationInsert(ticket!.Id,"Draft a short introduction");
+        Assert.Equal(HttpStatusCode.NotFound,(await b.PostAsJsonAsync("dictation/insert",insertion)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await b.PostAsJsonAsync("dictation/wait",ticket)).StatusCode);
+        (await a.PostAsJsonAsync("dictation/insert",insertion)).EnsureSuccessStatusCode();
+        var transcript=await (await a.PostAsJsonAsync("dictation/wait",ticket)).Content.ReadFromJsonAsync<DictationInsert>();
+        Assert.Equal(insertion,transcript);
+        Assert.Equal(HttpStatusCode.NotFound,(await a.PostAsJsonAsync("dictation/insert",insertion)).StatusCode);
+        Assert.Empty((await a.GetFromJsonAsync<ChatSummary[]>("chats"))!);
         Assert.Equal(HttpStatusCode.NotFound,(await a.GetAsync("repos/two/changes")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await b.PostAsJsonAsync("workspaces",new RootRegistration(Root))).StatusCode);
         var chat=await (await a.PostAsJsonAsync("chats",new ChatContent("","",[new("one","turn","Example")]))).Content.ReadFromJsonAsync<ChatSummary>();

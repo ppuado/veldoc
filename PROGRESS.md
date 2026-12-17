@@ -1,6 +1,34 @@
 # CodeAssistant development checkpoint
 
-## Current checkpoint for Stages 7, 4, 5, 6 and 2
+## VS Code 0.4.0 and shared file requests
+
+Web chat and VS Code Ask support opening a listed file, creating folders and preparing named Markdown drafts. Moves, renames and recoverable removal are restricted to Markdown under docs. Apply validates the reviewed paths, ancestor identities and original file version. Removal also requires exact path confirmation. See [file requests and recovery](README.md#file-and-folder-requests).
+
+- `dotnet build CodeAssistant.slnx -c Release --no-restore` completed with no warnings or errors. `dotnet test CodeAssistant.slnx -c Release --no-build -v minimal` passed 80 tests with none skipped.
+- `dotnet test VSCode/Bridge.Tests -c Release --no-restore -v minimal` passed eight tests with none skipped. `.\VSCode\Build.ps1` and `.\VSCode\Test.ps1 -Speech` passed. The isolated profile switched both verified English models. Physical microphone recording was not exercised.
+- `.\scripts\Test-Browser.ps1 -FileActions` and `.\VSCode\Test.ps1 -Workflow` passed using temporary folders. Checks included a cancelled review, nested paths, a move, opening files and verifying the preserved copy after confirmation. The VS Code workflow scripts the review responses. Free-form model classification, IIS and the full browser inference matrix were not tested in this pass.
+- Ran `.\VSCode\Register-Speech.ps1`, `code --install-extension .\VSCode\bin\CodeAssistant-0.4.0.vsix --force` and `.\VSCode\Install-Server.ps1`. Verified installed files, detection of both Whisper models and an authenticated 200 response on the restarted local site with the new review UI.
+
+## VS Code 0.3.0
+
+Native Windows dictation runs in the extension's short-lived .NET bridge with CPU ONNX Runtime 1.23.0. Recording is limited to 30 seconds per take. The existing web dictation workflow is independent. See [microphone setup](VSCode/README.md#microphone) for the Windows privacy, model and manual recording checks.
+
+- `dotnet test VSCode/Bridge.Tests -c Release --no-restore -v minimal` passed seven tests. Windows SAPI generated synthetic speech in memory. Both pinned Whisper Base.en and Small.en models transcribed the expected keywords. Missing and corrupt asset checks and audio disposal tests passed.
+- `dotnet test CodeAssistant.slnx -c Release --no-restore -v quiet` passed 59 tests with none skipped.
+- `.\VSCode\Build.ps1`, `.\VSCode\Test.ps1 -Speech`, `.\VSCode\Test.ps1` and `.\VSCode\Test.ps1 -Workflow` passed. The standalone controller check simulated recording and cancellation with the service unavailable. The workflow used a temporary service and a fictional workspace.
+- `code --install-extension .\VSCode\bin\CodeAssistant-0.3.0.vsix --force` installed the per-user package. Confirmed the version, installed binaries and native capability probes for both models and a missing model folder.
+- Physical microphone capture, browser and IIS checks were not run for this extension update.
+
+## VS Code 0.2.0
+
+The secondary sidebar follows the open workspace, active file and selection. It supports local CPU chat, shared chat history, templates, source documentation and reviewed Markdown edits. A native diff precedes Apply. Existing Markdown outside docs needs an additional grant. See [the extension guide](VSCode/README.md) for installation and a sample walkthrough.
+
+- `dotnet build CodeAssistant.slnx --no-restore` completed with zero warnings or errors. `dotnet test CodeAssistant.slnx --no-build -v quiet` and `dotnet test CodeAssistant.slnx -c Release --no-restore -v minimal` each passed 59 tests with none skipped.
+- `.\VSCode\Build.ps1`, `.\VSCode\Test.ps1` and `.\VSCode\Test.ps1 -Workflow` passed. Checks included sidebar activation, a selected SQL query, local generation, chat history, native comparison, unsaved and stale edit protection and reviewed Apply on a test workspace.
+- `.\scripts\Test-Browser.ps1 -Dictation` passed with synthetic input, local Whisper, explicit insertion and denied microphone permission. Physical microphone capture and IIS were not tested in this pass. A fresh browser occasionally needed Windows sign-in at the local home page before dictation.
+- Installed the local server with `.\VSCode\Install-Server.ps1` and the extension with `code --install-extension .\VSCode\bin\CodeAssistant-0.2.0.vsix --force`. Verified the installed version and sidebar contributions, server auto-start and discovery of seven staged models.
+
+## Previous checkpoint for Stages 7, 4, 5, 6 and 2
 
 Local Windows working tree based on d32ac4c with uncommitted changes, .NET SDK 10.0.405, 20 logical processors and 31.7 GiB RAM. Commands below ran from the repository root. PowerShell scripts ran with Windows PowerShell using `powershell.exe -NoProfile -ExecutionPolicy Bypass -File`.
 

@@ -148,21 +148,44 @@ Click **Add folder**, paste the full path of an existing directory on the Window
 
 Select a root in the sidebar. Type or paste into the prompt. Click a file and choose **Attach file text** to include a snapshot of its preview. Remove attachments with ×. **Preview** shows the exact text included by **Copy**. Copy uses the browser clipboard and makes no request. Check attached material before pasting elsewhere.
 
+## File and folder requests
+
+Use web chat or **Ask** in VS Code. Give one instruction per message, using paths relative to the active root. Forward and backslashes both work. A unique filename also works for an existing file.
+
+| Request | Result |
+| --- | --- |
+| `Open Report.sql` | Opens a supported file from the authorised listing |
+| `Create a folder called User Guides under docs` | Reviews the new folder without opening a Markdown editor |
+| `Create file docs/User Guides/Setup.md` | Opens an editable Markdown draft with that path |
+| `Move docs/User Guides/Setup.md to docs/Manual/Setup.md` | Reviews the move and any required directories |
+| `Rename docs/Manual/Setup.md to Install.md` | Reviews a rename in place |
+| `Delete docs/Manual/Install.md` | Requires Apply and an exact source path confirmation to move the file to trash |
+
+**Apply** is required for each change. Review expires after ten minutes. For new documents, the path field also accepts subdirectories such as `Manual/Setup.md`. Missing directories are listed for review. Generated first-line source links are adjusted for the destination depth. Other relative links in moved files may need manual updates.
+
+`CreateDocs` enables folders and new Markdown under docs. Moves and recoverable removal also require `UpdateDocs`. No occupied destination is replaced. Open the selected root in File Explorer and move the saved copy from `.codeassistant/trash/<review-id>/docs/…` back to the original location to recover it. The result in chat shows the exact path. Trash stays on disk until manually managed. Exclude `.codeassistant/trash/` from Git in other checkouts. Bulk removal, folder removal, permanently deleting files and arbitrary shell commands are unavailable.
+
+Explicit requests use the shared command parser. A local CPU model can help classify less direct requests with literal docs paths. It cannot supply a path or approve a change. If the assistant asks for a missing name, complete the proposed command and submit again.
+
 ## VS Code extension
 
-See [Install and test CodeAssistant in VS Code](VSCode/README.md) for the isolated extension host check, optional CPU inference check and manual review exercise. With the local service running and Inventory registered, use PowerShell from the repository root.
+Use the **CodeAssistant** tab in the secondary sidebar of VS Code 1.106 or later. The editor title icon opens the view too. See [Install and test CodeAssistant in VS Code](VSCode/README.md) for local startup, permissions, Whisper, independent packaging and review exercises. After restoring the solution, use PowerShell from the repository root.
 
 ```powershell
 .\VSCode\Build.ps1
-.\VSCode\Test.ps1
-.\VSCode\Test-Model.ps1
-code --install-extension .\VSCode\bin\CodeAssistant-0.1.0.vsix --force
+.\VSCode\Install-Server.ps1
+.\VSCode\Register-Speech.ps1
+code --install-extension .\VSCode\bin\CodeAssistant-0.4.0.vsix --force
 code --new-window .\Sample\Inventory
 ```
 
-Run **CodeAssistant: Check Connection** from the Command Palette. The extension uses the local Phi-4 Mini CPU model and Windows authentication. Installing in your regular profile is optional. The main solution builds independently.
+The open VS Code folder determines the root. Select a source file to document it or open existing Markdown to edit it. Selected lines become removable context. The sidebar offers installed server CPU models and root and system templates. **Review changes** opens a read-only VS Code diff. **Apply** saves only the reviewed version. Editing existing Markdown outside docs requires the separate `UpdateOtherMarkdown` grant alongside `CreateDocs` and `UpdateDocs`. The main solution builds independently.
+
+VS Code dictation uses the default Windows microphone and local Whisper through the extension bridge. Click the microphone, speak for up to 30 seconds, click **✓** and edit the transcript before sending. **×** cancels. See [microphone setup and staged models](VSCode/README.md#microphone) for the user settings. Web dictation continues to run in the browser.
 
 ## Browser and editor rehearsal
+
+Run `.\scripts\Test-Browser.ps1 -FileActions` to test file operations in headless Chrome on a temporary checkout. Use `.\VSCode\Test.ps1 -Workflow` for the editor workflow and `.\VSCode\Test.ps1 -Speech` for the standalone picker and controller checks.
 
 1. Open https://localhost:7143/ and select the path ending in `Sample\Inventory`. Confirm the VS Code folder matches **Root folder**. Use **Copy docs path** to paste that root's docs path into File Explorer. No fixture scripts or builds are required.
 2. Click **Program.cs** to preview saved source. Close the preview, choose **New Markdown file** and select **File inventory**. Check the draft lists Inventory.csproj, Start.ps1 and Report.sql.
@@ -180,6 +203,7 @@ dotnet test CodeAssistant.slnx -c Release --no-restore -v quiet
 .\scripts\Test-Browser.ps1
 .\VSCode\Build.ps1
 .\VSCode\Test.ps1 -Workflow
+.\scripts\Test-Browser.ps1 -Dictation
 dotnet publish Web -c Release --no-restore -o Web\obj\IIS -v quiet
 .\scripts\Test-IISExpress.ps1
 ~~~

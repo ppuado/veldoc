@@ -133,12 +133,14 @@ async function startVoice(prompt) {
                 if (session !== current || current.phase !== 'recording') return
                 resetVoice()
                 statusText('Microphone disconnected. Your original prompt is unchanged.')
+                window.dispatchEvent(new Event('microphoneUnavailable'))
             }
         }
     } catch {
         if (session === current) {
             resetVoice()
             statusText('Microphone unavailable. Check site permissions or type your prompt.')
+            window.dispatchEvent(new Event('microphoneUnavailable'))
         }
     }
 }

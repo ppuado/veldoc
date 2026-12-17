@@ -5,5 +5,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UseAppHost>false</UseAppHost>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../assets/manifests/models.json" LogicalName="models.json" />
+    <InternalsVisibleTo Include="Bridge.Tests" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.0" GeneratePathProperty="true" />
+    <None Include="$(PkgMicrosoft_ML_OnnxRuntime)/LICENSE" Link="ONNX-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(PkgMicrosoft_ML_OnnxRuntime)/ThirdPartyNotices.txt" Link="ONNX-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

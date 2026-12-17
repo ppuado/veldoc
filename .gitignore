@@ -7,9 +7,10 @@ TestResults/
 *.onnx
 *.gguf
 chats/
-assets/*
-!assets/manifests/
-!assets/manifests/*.json
+.codeassistant/trash/
+assets/models/*
+# !assets/manifests/
+# !assets/manifests/*.json
 *.partial
 *.onnx.data
 *.onnx_data

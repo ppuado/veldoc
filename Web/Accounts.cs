@@ -3,7 +3,10 @@ using Microsoft.AspNetCore.DataProtection;
 
 // No untrusted request can create an account or choose a settings file.
 public sealed record Account(Workspace Workspace,ModelRegistry Models,ChatStore Chats,
-    RepositorySearch Search,LocalChat Chat);
+    RepositorySearch Search,LocalChat Chat)
+{
+    public DictationInbox Dictation { get; }=new();
+}
 public sealed record AccountSettings(Settings Settings,string? File);
 
 public sealed class Accounts : IDisposable

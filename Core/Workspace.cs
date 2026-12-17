@@ -5,12 +5,13 @@ using System.Text.Json;
 namespace Assistant;
 
 public record Settings(string Owner, Repo[] Repositories);
-public record RootRegistration(string Path, bool CreateDocs = false, bool UpdateDocs = false);
-public record Repo(string Id, string Name, string Root, bool CreateDocs = false, bool UpdateDocs = false);
+public record RootRegistration(string Path, bool CreateDocs = false, bool UpdateDocs = false, bool UpdateOtherMarkdown = false);
+public record Repo(string Id, string Name, string Root, bool CreateDocs = false, bool UpdateDocs = false, bool UpdateOtherMarkdown = false);
 public record Scope(string Id, string Name, bool CreateDocs, string Folder, bool GitMarker, bool UpdateDocs = false);
 public record DocumentTarget(string File, string Source, string Destination, bool Exists)
 {
-    public string Link => $"[Source: {Source}]({string.Concat(Enumerable.Repeat("../",Destination.Count(c => c == '/')))}{Source})";
+    public string Link => LinkAt(Destination.Count(c => c == '/'));
+    internal string LinkAt(int depth) => $"[Source: {Source}]({string.Concat(Enumerable.Repeat("../",depth))}{Source})";
     public string Header => Link + "\n\n**Source type:** " + (Path.GetExtension(Source).ToLowerInvariant() switch
     {
         ".ps1" => "PowerShell script", ".psm1" => "PowerShell module", ".sql" => "SQL",
@@ -25,9 +26,10 @@ public record Entry(string Path, bool Directory, string? Text = null)
     public bool Truncated => false;
 }
 public record Draft(string Path, string Text, bool CreateFolder = false, string? Version = null);
-public record Approval(string Digest, Guid Key);
+public record Approval(string Digest, Guid Key, string? ConfirmPath = null);
 public record Review(Guid Id, string Repository, string Path, string Text, DateTimeOffset Expires, string Digest,
-    bool CreateFolder = false, string? Before = null);
+    bool CreateFolder = false, string? Before = null, string Operation = "write", string? From = null,
+    string[]? Folders = null);
 public record Receipt(string Path, string Sha256);
 public class Failure(int status) : Exception
 {
@@ -37,7 +39,7 @@ public class Failure(int status) : Exception
 public sealed class Workspace(Settings settings, TimeProvider clock, string? settingsFile = null, string? templateFolder = null)
 {
     volatile Repo[] roots = settings.Repositories;
-    record Pending(string Owner, string Checkout, Review Review, Guid? Applied = null);
+    record Pending(string Owner, string Checkout, Review Review, string? SourceIdentity = null, Guid? Applied = null);
     readonly Dictionary<Guid, Pending> pending = [];
     readonly Lock gate = new();
     sealed class Change
@@ -119,11 +121,14 @@ public sealed class Workspace(Settings settings, TimeProvider clock, string? set
             }
             var existing = roots.FirstOrDefault(r => string.Equals(r.Root,path,StringComparison.OrdinalIgnoreCase));
             if (existing != null && (!input.CreateDocs || existing.CreateDocs) &&
-                (!input.UpdateDocs || existing.UpdateDocs)) return existing;
+                (!input.UpdateDocs || existing.UpdateDocs) &&
+                (!input.UpdateOtherMarkdown || existing.UpdateOtherMarkdown)) return existing;
+            if (input.UpdateOtherMarkdown && !input.UpdateDocs) throw new Failure(400);
             var root = existing == null
                 ? new Repo(Guid.NewGuid().ToString("N"), path.Length == 3 ? path : Path.GetFileName(path), path,
-                    input.CreateDocs || input.UpdateDocs,input.UpdateDocs)
-                : existing with { CreateDocs = true, UpdateDocs = existing.UpdateDocs || input.UpdateDocs };
+                    input.CreateDocs || input.UpdateDocs,input.UpdateDocs,input.UpdateOtherMarkdown)
+                : existing with { CreateDocs = true, UpdateDocs = existing.UpdateDocs || input.UpdateDocs,
+                    UpdateOtherMarkdown=existing.UpdateOtherMarkdown || input.UpdateOtherMarkdown };
             Repo[] next = [root, ..roots.Where(r => r.Id != root.Id)];
             var disk = JsonSerializer.Deserialize<Settings>(File.ReadAllText(settingsFile));
             if (disk?.Owner != user || !disk.Repositories.SequenceEqual(roots)) throw new Failure(409);
@@ -162,7 +167,13 @@ public sealed class Workspace(Settings settings, TimeProvider clock, string? set
             ?? throw new Failure(404);
     }
     public string Label(string user, string id) => Resolve(user, id).Name;
+    public object EditorAccess(string user,string folder)
+    {
+        var repo=Resolve(user,MatchFolder(user,folder));
+        return new {repo.Id,repo.CreateDocs,repo.UpdateDocs,repo.UpdateOtherMarkdown,CanRegister};
+    }
     public void CheckCreate(string user, string id) => Resolve(user, id, true);
+    public static bool IsDocumentPath(string path) => Checkout.DocumentPath(path);
 
     public string TemplateFolder { get; } = templateFolder ?? Path.Combine(AppContext.BaseDirectory, ".codeassistant", "templates");
 
@@ -248,7 +259,7 @@ public sealed class Workspace(Settings settings, TimeProvider clock, string? set
     static DocumentEditor[] Plan(List<Entry> entries)
     {
         // Match only a generated first-line marker. Never follow a path read from Markdown.
-        var linked = entries.Where(e => e.Text != null && e.Path.Count(c => c == '/') == 1)
+        var linked = entries.Where(e => e.Text != null)
             .ToLookup(e => e.Text!.Split('\n', 2)[0].TrimStart('\uFEFF').TrimEnd('\r'), StringComparer.OrdinalIgnoreCase);
         var paths = new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
@@ -266,12 +277,15 @@ public sealed class Workspace(Settings settings, TimeProvider clock, string? set
         // Reserve all marked documents before assigning names for unlinked files.
         var assigned = linked.Where(g => g.Key.StartsWith("[Source: ", StringComparison.OrdinalIgnoreCase))
             .SelectMany(g => g)
+            .Where(e=>e.Path.Count(c=>c=='/')==1)
             .Select(e => Path.GetFileNameWithoutExtension(e.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return sources.Select(e =>
         {
             var stem = Path.GetFileNameWithoutExtension(e.Path);
             var target = new DocumentTarget(e.Id, e.Path, "docs/" + stem + ".md", false);
-            var matches = linked[target.Link].ToArray();
+            var matches = Enumerable.Range(1,10).SelectMany(depth=>
+                linked[target.LinkAt(depth)]
+                    .Where(doc=>doc.Path.Count(c=>c=='/')==depth)).ToArray();
             if (matches.Length > 1)
                 return new DocumentEditor(target with { Destination = matches[0].Path, Exists = true }, null);
             if (matches.Length == 1)
@@ -324,14 +338,83 @@ public sealed class Workspace(Settings settings, TimeProvider clock, string? set
         return checkout.Scan(ids, token).Where(e => !e.Directory).ToArray();
     }
 
+    // Only adjust a recognised generated first-line link, never resolve a path from Markdown.
+    static string Relink(string text,string destination)
+    {
+        var line=text.Split('\n',2)[0].TrimStart('\uFEFF').TrimEnd('\r');
+        if(!line.StartsWith("[Source: ",StringComparison.Ordinal)) return text;
+        int end=line.IndexOf("](",StringComparison.Ordinal);
+        if(end<10) return text;
+        var source=line[9..end];
+        if(!source.Split('/').All(Checkout.Safe)) return text;
+        var target=new DocumentTarget("",source,destination,false);
+        if(!Enumerable.Range(1,10).Any(depth=>target.LinkAt(depth)==line)) return text;
+        return (text.StartsWith('\uFEFF')?"\uFEFF":"")+target.Link+text[(text.IndexOf(line,StringComparison.Ordinal)+line.Length)..];
+    }
+
+    Review Remember(string user,Repo repo,string identity,Review review,string? source=null)
+    {
+        var now=clock.GetUtcNow();
+        foreach(var item in pending.Where(p=>p.Value.Review.Expires<=now).ToArray()) pending.Remove(item.Key);
+        if(pending.Count>=128) throw new Failure(429);
+        var digest=Hash(JsonSerializer.Serialize(new {user,identity,source,repo.Root,review}));
+        review=review with {Digest=digest};
+        pending.Add(review.Id,new Pending(user,identity,review,source));
+        return review;
+    }
+
+    public Review PreviewFolder(string user,string id,string path,CancellationToken token)
+    {
+        var repo=Resolve(user,id,true);
+        if(!Checkout.DocumentPath(path,true)) throw new Failure(400);
+        lock(gate)
+        {
+            token.ThrowIfCancellationRequested();
+            using var checkout=new Checkout(repo.Root);
+            var plan=checkout.Destination(path,true);
+            return Remember(user,repo,plan.Identity,new Review(Guid.NewGuid(),id,path,"",clock.GetUtcNow().AddMinutes(10),
+                "",true,Operation:"folder",Folders:plan.Missing));
+        }
+    }
+
+    public Review PreviewMove(string user,string id,string file,string path,CancellationToken token)
+        => Relocate(user,id,file,path,token);
+
+    public Review PreviewTrash(string user,string id,string file,CancellationToken token)
+        => Relocate(user,id,file,null,token);
+
+    Review Relocate(string user,string id,string file,string? path,CancellationToken token)
+    {
+        var repo=Resolve(user,id,true);
+        if(!repo.UpdateDocs) throw new Failure(403);
+        if(path!=null && !Checkout.DocumentPath(path)) throw new Failure(400);
+        lock(gate)
+        {
+            var source=Read(user,id,file,token);
+            if(!Checkout.DocumentPath(source.Path)) throw new Failure(400);
+            var trash=path==null;
+            var key=Guid.NewGuid();
+            path??=$".codeassistant/trash/{key:N}/{source.Path}";
+            using var checkout=new Checkout(repo.Root);
+            var original=checkout.Existing(source.Path,source.Version!);
+            var plan=checkout.Destination(path,false);
+            var text=trash?original.Before:Relink(original.Before,path);
+            if(Encoding.UTF8.GetByteCount(text)>65536) throw new Failure(400);
+            return Remember(user,repo,plan.Identity,new Review(key,id,path,text,clock.GetUtcNow().AddMinutes(10),
+                "",plan.Missing.Length>0,original.Before,trash?"trash":"move",source.Path,plan.Missing),original.Identity);
+        }
+    }
+
     public Review Preview(string user, string id, Draft draft, CancellationToken token)
     {
         var repo = Resolve(user, id, true);
         if (draft.Version != null && !repo.UpdateDocs) throw new Failure(403);
         if (draft.Version != null && draft.CreateFolder) throw new Failure(400);
-        if (draft.Path == null || !draft.Path.StartsWith("docs/", StringComparison.Ordinal) ||
+        bool outside=draft.Path!=null && !draft.Path.StartsWith("docs/",StringComparison.OrdinalIgnoreCase);
+        if (outside && draft.Version!=null && !repo.UpdateOtherMarkdown) throw new Failure(403);
+        if (draft.Path == null || (outside && draft.Version==null) ||
             !draft.Path.EndsWith(".md", draft.Version == null ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) ||
-            (draft.Version == null ? !Checkout.Safe(draft.Path[5..]) : !draft.Path[5..].Split('/').All(Checkout.Safe)) ||
+            (outside ? !draft.Path.Split('/').All(Checkout.Safe) : !Checkout.DocumentPath(draft.Path)) ||
             string.IsNullOrWhiteSpace(draft.Text) || draft.Text.Contains('\0') ||
             Encoding.UTF8.GetByteCount(draft.Text) > 65536) throw new Failure(400);
         lock (gate)
@@ -340,16 +423,17 @@ public sealed class Workspace(Settings settings, TimeProvider clock, string? set
             using var checkout = new Checkout(repo.Root);
             string identity;
             string? before = null;
-            if (draft.Version == null) identity = checkout.Docs(draft.Path[5..], draft.CreateFolder);
-            else (identity,before) = checkout.Existing(draft.Path[5..],draft.Version);
-            var now = clock.GetUtcNow();
-            foreach (var item in pending.Where(p => p.Value.Review.Expires <= now).ToArray()) pending.Remove(item.Key);
-            if (pending.Count >= 128) throw new Failure(429);
-            var review = new Review(Guid.NewGuid(), id, draft.Path, draft.Text, now.AddMinutes(10), "", draft.CreateFolder,before);
-            var digest = Hash(JsonSerializer.Serialize(new { user, identity, repo.Root, review }));
-            review = review with { Digest = digest };
-            pending.Add(review.Id, new Pending(user, identity, review));
-            return review;
+            string[] missing=[];
+            if (draft.Version == null)
+            {
+                (identity,missing)=checkout.Destination(draft.Path,false);
+                if(draft.CreateFolder!=missing.Contains("docs",StringComparer.OrdinalIgnoreCase)) throw new Failure(409);
+            }
+            else (identity,before) = checkout.Existing(draft.Path,draft.Version);
+            var text=draft.Version==null ? Relink(draft.Text,draft.Path) : draft.Text;
+            if(Encoding.UTF8.GetByteCount(text)>65536) throw new Failure(400);
+            return Remember(user,repo,identity,new Review(Guid.NewGuid(),id,draft.Path,text,clock.GetUtcNow().AddMinutes(10),
+                "",missing.Length>0,before,Folders:missing));
         }
     }
 
@@ -380,22 +464,32 @@ public sealed class Workspace(Settings settings, TimeProvider clock, string? set
             var item = Find(user, id, key);
             var review = item.Review;
             if (approval.Key == Guid.Empty || approval.Digest != review.Digest) throw new Failure(400);
+            if (review.Operation=="trash" && approval.ConfirmPath!=review.From) throw new Failure(400);
             var result = new Receipt(review.Path, Hash(review.Text));
             if (item.Applied == approval.Key) return result;
             if (item.Applied != null) throw new Failure(409);
             using var checkout = new Checkout(repo.Root);
-            var name = review.Path[5..];
+            var name = review.Path;
             var bytes = Encoding.UTF8.GetBytes(review.Text);
-            if (review.Before != null)
+            if (review.Operation=="write" && review.Before != null)
             {
-                if (!repo.UpdateDocs) throw new Failure(403);
+                if (!repo.UpdateDocs || (!name.StartsWith("docs/",StringComparison.OrdinalIgnoreCase) && !repo.UpdateOtherMarkdown))
+                    throw new Failure(403);
                 checkout.Existing(name,Hash(review.Before),item.Checkout,bytes);
             }
             else
             {
-                if (checkout.Docs(name, review.CreateFolder) != item.Checkout) throw new Failure(409);
-                if (review.CreateFolder) checkout.InitializeDocs(name, bytes, token);
-                else checkout.Publish(name, bytes, token);
+                var plan=checkout.Destination(name,review.Operation=="folder");
+                if(plan.Identity!=item.Checkout || !plan.Missing.SequenceEqual(review.Folders!)) throw new Failure(409);
+                if(review.From!=null)
+                {
+                    if(!repo.UpdateDocs) throw new Failure(403);
+                    checkout.Existing(review.From,Hash(review.Before!),item.SourceIdentity,
+                        review.Before==review.Text?null:bytes,name,plan.Missing,token);
+                }
+                else checkout.Materialize(plan.Missing,()=>{
+                    if(review.Operation=="write") checkout.Publish(name,bytes,token);
+                },token);
             }
             pending[key] = item with { Applied = approval.Key };
             if (changes.TryGetValue(id,out var change))

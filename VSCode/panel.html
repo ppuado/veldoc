@@ -1,113 +1,334 @@
 <!doctype html>
-<html lang="en"><head>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-NONCE'; script-src 'nonce-NONCE';">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <style nonce="NONCE">
-body{padding:1rem;overflow-wrap:anywhere}
-nav,footer{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-button,input,textarea{font:inherit;padding:.5rem;border:1px solid var(--vscode-panel-border)}
-button{cursor:pointer;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
-button:disabled{opacity:.55;cursor:wait}
-.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
-input,textarea{background:var(--vscode-input-background);color:var(--vscode-input-foreground);width:100%;box-sizing:border-box;display:block;margin:.5rem 0}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--vscode-editor-font-family)}
-#status{color:var(--vscode-textLink-foreground)}
-#progress{width:100%}
-small{display:block;margin:.8rem 0}
-</style></head>
+:root{color-scheme:light dark;--line:var(--vscode-panel-border);--muted:var(--vscode-descriptionForeground);--hover:var(--vscode-toolbar-hoverBackground);--accent:var(--vscode-textLink-foreground)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{padding:0;margin:0;height:100vh;display:flex;flex-direction:column;gap:10px;line-height:1.5;overflow-wrap:anywhere}
+body>header,footer{padding:0 12px}
+body>header{padding-top:8px;border-bottom:1px solid var(--line);padding-bottom:9px}
+.row,nav{display:flex;align-items:center;gap:5px;min-width:0}
+.grow{flex:1;min-width:0}
+.clip{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.wrap{flex-wrap:wrap}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+button,input,textarea,select{font:inherit;color:inherit;min-width:0;border:1px solid transparent;border-radius:5px}
+button{background:none;cursor:pointer;padding:4px 7px;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+button:hover{background:var(--hover)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
+button svg:only-child{margin:1px -3px}
+.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground);font-weight:600}
+.primary:hover{background:var(--vscode-button-hoverBackground)}
+.secondary{border-color:var(--line)}
+small,label,summary,.muted{color:var(--muted);font-size:12px}
+summary{cursor:pointer}
+input,textarea,select{width:100%;padding:6px 8px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border-color:var(--vscode-input-border,transparent)}
+textarea{display:block;resize:vertical;line-height:1.5}
+#folder{margin:3px 0 0;display:block;direction:rtl;text-align:left}
+#turns,#draftPane,#setup{overflow:auto;min-height:0;padding:3px 12px 9px;flex:1}
+#turns:empty{display:none}
+#empty{margin:auto 12px;min-height:0;overflow:auto;padding:8px 0}
+h2{font-size:1.15em;font-weight:600;margin:0 0 4px}
+p{margin:4px 0 10px}
+#empty button{width:100%;text-align:left;justify-content:start;margin-top:7px;padding:9px;border-color:var(--line)}
+article{margin:4px 0 16px;white-space:pre-wrap;user-select:text}
+.question{background:var(--vscode-textBlockQuote-background);border-radius:10px;padding:9px 11px;margin-left:8%}
+.source,#permissions{color:var(--accent);padding:3px 0;text-align:left}
+#sources{display:flex;flex-wrap:wrap}
+#contextInfo,#templateInfo,pre{white-space:pre-wrap;font:inherit;max-height:25vh;overflow:auto}
+#templateInfo{margin:6px 0}
+footer{padding-bottom:10px;max-height:68vh;overflow:auto;flex-shrink:0}
+#composer{border:1px solid var(--vscode-input-border,var(--line));border-radius:12px;background:var(--vscode-input-background);padding:7px;display:grid;gap:6px}
+#composer:focus-within{border-color:var(--vscode-focusBorder)}
+#prompt{background:transparent;border:none;outline:none;max-height:28vh;padding:4px 5px}
+#file{background:var(--vscode-badge-background);color:var(--vscode-badge-foreground);border-radius:6px;padding:2px 6px;margin-bottom:5px}
+#file button{padding:1px 5px}
+#language,#speech{font-size:12px;padding:4px 0;flex:1}
+#ask,#cancel,#finish{border-radius:20px}
+#activity.recording{color:var(--vscode-errorForeground)}
+#activity.recording::before{background:currentColor;border:none;animation:none;width:9px;height:9px}
+#options{padding:6px 0}
+#options summary{padding:3px 0}
+#status{color:var(--muted);font-size:12px;margin:3px 0;white-space:pre-wrap}
+#activity{gap:8px;font-size:12px;color:var(--accent);margin-bottom:7px}
+#activity::before{content:"";border:2px solid currentColor;border-right-color:transparent;width:11px;height:11px;border-radius:100%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}} @media(prefers-reduced-motion:reduce){#activity::before{animation:none}}
+#draftPane label{display:block;margin-top:8px}
+#text,#saved{font-family:var(--vscode-editor-font-family)}
+#text{height:42vh;min-height:110px}
+#editorActions{display:flex;gap:5px;flex-wrap:wrap}
+#template{font-size:12px}
+#mode{width:auto;font-size:12px}
+#draftTitle{color:var(--accent)}
+@media(max-height:400px){body{overflow:auto}#empty,#turns,#draftPane,footer{flex-shrink:0;max-height:none;min-height:max-content}}
+</style>
+</head>
 <body>
-<nav><button id="new">New chat</button><button id="resume">Saved chats</button><button id="browser">Browser dictation</button><button id="copy">Copy browser link</button></nav>
-<small>Phi-4 Mini · Server CPU · Dictate in the browser and reopen the saved chat here.</small>
-<h2 id="title">New chat</h2>
-<div id="turns"></div>
-<section id="chat">
-<button id="detach" hidden></button>
-<textarea rows="4" maxlength="8000" id="prompt" aria-label="Prompt" placeholder="Ask about your code or request a Markdown edit"></textarea>
-<button id="ask" class="primary">Send</button>
+<svg hidden aria-hidden="true" width="0" height="0">
+<symbol id="plus" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></symbol>
+<symbol id="history" viewBox="0 0 20 20"><path d="M3 8a7 7 0 1 1 .5 6M3 3v5h5M10 6v4l3 2"/></symbol>
+<symbol id="external" viewBox="0 0 20 20"><path d="M9 4H4v12h12v-5M11 3h6v6M17 3l-8 8"/></symbol>
+<symbol id="retry" viewBox="0 0 20 20"><path d="M3 9a7 7 0 1 1 1 5M3 4v5h5"/></symbol>
+<symbol id="sound" viewBox="0 0 20 20"><rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9a6 6 0 0 0 12 0m-6 6v3"/></symbol>
+<symbol id="up" viewBox="0 0 20 20"><path d="M10 16V4M4 10l6-6 6 6"/></symbol>
+<symbol id="doc" viewBox="0 0 20 20"><path d="M4 2h8l4 4v12H4zM8 10h4m-4 4h4M11 2v5h5"/></symbol>
+</svg>
+<header>
+<nav>
+<strong class="clip grow" id="title">New chat</strong>
+<button id="new" aria-label="New chat" title="New chat"><svg><use href="#plus"/></svg></button>
+<button id="resume" aria-label="Saved chats" title="Saved chats"><svg><use href="#history"/></svg></button>
+<button id="browser" aria-label="Open chat in browser" title="Open chat in browser"><svg><use href="#external"/></svg></button>
+<button id="refresh" aria-label="Refresh context" title="Refresh folder, models and microphone"><svg><use href="#retry"/></svg></button>
+</nav>
+<small id="folder" class="clip"></small>
+</header>
+<section id="setup">
+<h2>Open a folder</h2>
+<p>Use the folder open in VS Code as your documentation root.</p>
+<button class="primary" id="register" hidden>Register this folder</button>
+<button id="website">Open CodeAssistant in browser</button>
 </section>
-<section id="editor" hidden>
-<label>File name under docs<input id="name"></label>
+<section id="empty" hidden>
+<h2 id="welcome">Document your code</h2>
+<p class="muted" id="intro">Select a source file or open Markdown to edit it.</p>
+<button id="suggest">Describe purpose and usage</button>
+<button id="question">Explain the selected code</button>
+</section>
+<section id="turns" hidden></section>
+<section id="draftPane" hidden>
+<h2 id="draftTitle">Draft</h2>
+<label id="fileLabel">Path under docs<input id="name" maxlength="640" placeholder="Guides/Setup.md"></label>
 <div id="latest" hidden><h3>Latest saved version</h3><pre id="saved"></pre></div>
-<label>Markdown<textarea id="text" rows="14"></textarea></label>
-<button id="review" class="primary">Review changes</button>
+<label id="draftText">Markdown<textarea id="text" maxlength="65536"></textarea></label>
+<p id="diffNote" hidden>Check the saved and proposed versions in the editor. Only Apply writes to disk.</p>
 </section>
-<section id="diff" hidden>
-<h3 id="path"></h3><h4>Before</h4><pre id="before"></pre><h4>After</h4><pre id="after"></pre>
-<button id="apply" class="primary">Apply</button> <button id="revise">Revise</button>
+<footer>
+<div class="row" id="activity" hidden><span id="phase" class="grow">Working…</span><time id="elapsed"></time></div>
+<div id="status" role="status"></div>
+<div id="editorActions" hidden>
+<button id="review" class="primary">Review changes</button><button id="apply" class="primary">Apply</button>
+<button id="diff">Show diff</button><button id="revise">Revise</button>
+<button id="reload">Compare latest version</button><button id="discard">Discard draft</button>
+</div>
+<section id="compose" hidden>
+<div class="row" id="file" hidden><svg><use href="#doc"/></svg><span class="clip grow" id="filename"></span><button id="detach" title="Remove context" aria-label="Remove context">×</button></div>
+<button id="permissions" hidden>Enable reviewed edits</button>
+<details id="options">
+<summary>Context and instructions</summary>
+<div id="contextInfo"></div>
+<div id="templateInfo"></div>
+<label>Chat instructions<textarea id="instructions" rows="3" maxlength="1200" placeholder="Preferences for this chat"></textarea></label>
+<button id="copy">Copy browser link</button>
+</details>
+<div id="composer">
+<select id="template" aria-label="Documentation template"></select>
+<textarea id="prompt" rows="3" maxlength="8000" aria-label="Prompt" placeholder="What should the document cover?"></textarea>
+<div class="row">
+<select id="mode" aria-label="Action"><option value="document">Document</option><option value="chat">Ask</option></select>
+<span class="grow"></span>
+<button id="mic" hidden aria-label="Dictate with Whisper" title="Dictate locally"><svg><use href="#sound"/></svg></button>
+<button id="finish" class="primary" hidden aria-label="Finish dictation" title="Finish and transcribe"><svg viewBox="0 0 20 20"><path d="M3 10l5 5L17 5"/></svg></button>
+<button id="ask" class="primary" aria-label="Send" title="Send (Enter)"><svg><use href="#up"/></svg></button>
+<button id="cancel" class="primary" hidden aria-label="Stop request" title="Stop">■</button>
+</div></div>
+<div class="row">
+<select id="language" aria-label="Local model"></select>
+<select id="speech" hidden aria-label="Speech model" title="Speech model for local dictation"></select>
+</div>
 </section>
-<button id="reload" hidden>Compare latest version</button>
-<button id="discard" hidden>Discard draft</button>
-<p id="status" role="status"></p>
-<progress id="progress" hidden aria-label="Processing"></progress>
+</footer>
 <script nonce="NONCE">
 const host=acquireVsCodeApi()
 const el=id=>document.getElementById(id)
-let reviewId
-for(const b of document.querySelectorAll('button')) b.onclick=()=>{
-    const action=b.id
-    const message={action}
-    if(action==='ask')message.text=el('prompt').value
-    if(action==='review'){message.name=el('name').value;message.text=el('text').value}
-    if(action==='apply')message.id=reviewId
-    host.postMessage(message)
+const post=(action,data={})=>host.postMessage({action,...data})
+let connected=false,active,access,content,reviewId,locked=false,editing=false,busy=false,voice=false,timer,capable=false,cancellable=false,templates=[]
+function showTemplate() {
+    const name=active?.name?.toLowerCase()
+    const item=templates.find(t=>t.id===el('template').value) ||
+        (name&&!active.markdown ? templates.findLast(t=>t.extensions?.some(ext=>name.endsWith(ext.toLowerCase())))||
+            templates.findLast(t=>t.sourceDefault) : null)
+    el('templateInfo').textContent=el('mode').value==='chat'?'':item?item.name+'\n'+item.guidance:
+        active?.markdown?'Uses the saved Markdown and any linked source.':'No template selected.'
+    el('template').options[0].textContent=item&&!el('template').value?'Auto · '+item.name:'Automatic template'
 }
-function mode(name){
-    for(const id of ['chat','editor','diff'])el(id).hidden=name!==id
-    el('discard').hidden=name==='chat'
-    if(name==='chat')el('reload').hidden=el('latest').hidden=true
+function refresh(){
+    el('setup').hidden=connected
+    el('compose').hidden=editing
+    for(const id of ['language','options','mode'])el(id).hidden=!connected
+    el('turns').hidden=!connected||editing||!content?.items.length
+    el('empty').hidden=!connected||editing||!!content?.items.length
+    el('editorActions').hidden=el('draftPane').hidden=!editing
+    for(const id of ['apply','diff','revise','diffNote'])el(id).hidden=!reviewId
+    el('reload').hidden=!locked
+    el('fileLabel').hidden=locked||!!reviewId
+    el('review').hidden=el('draftText').hidden=!!reviewId
+    for(const node of document.querySelectorAll('button,input,select,textarea'))node.disabled=busy||voice
+    for(const id of ['new','resume','browser','refresh'])el(id).disabled=busy||voice||editing||(id!=='refresh'&&!connected)
+    el('cancel').hidden=!(voice||cancellable)
+    el('cancel').disabled=false
+    el('cancel').title=voice?'Cancel dictation':'Stop request'
+    el('cancel').setAttribute('aria-label',el('cancel').title)
+    el('cancel').textContent=voice?'×':'■'
+    el('finish').hidden=voice!=='recording'
+    el('finish').disabled=false
+    el('mic').hidden=!capable||voice||busy
+    el('ask').hidden=voice||cancellable
+    el('ask').disabled=!connected||busy||(!el('language').value&&el('mode').value==='document')||!!active?.dirty
+    el('file').hidden=!connected||!active
+    el('template').hidden=!connected||el('mode').value==='chat'
+    el('permissions').hidden=!connected||!access?.canRegister || (access.updateDocs&&(!active?.outside||access.updateOtherMarkdown))
 }
-function line(tag,text){
-    const node=document.createElement(tag)
-    node.textContent=text
-    el('turns').append(node)
-    return node
+function line(tag,text,cls){
+    const item=document.createElement(tag)
+    item.textContent=text
+    if(cls)item.className=cls
+    el('turns').append(item)
+    return item
 }
-window.addEventListener('message',({data:m})=>{
-    if(m.busy!==undefined){
-        el('progress').hidden=!m.busy
-        for(const input of document.querySelectorAll('button,input,textarea'))input.disabled=m.busy
-        if(m.busy)el('status').textContent=''
-    }
-    if(m.status)el('status').textContent=m.status
-    if(m.accepted)el('prompt').value=''
-    if(m.content){
-        el('title').textContent=m.content.title||'New chat'
-        el('turns').replaceChildren()
-        for(const [index,item] of m.content.items.entries()){
-            if(item.kind==='folder'){line('small','Root folder changed');continue}
-            line('strong',item.kind==='turn'?'You':'Result')
-            line('pre',item.text)
-            if(item.answer){line('strong','Assistant');line('pre',item.answer)}
-            if(item.repository===m.id)for(const name of item.sources||[]){
-                const ref=item.citations?.find(c=>c.path===name)
-                line('button',name+(ref?' · '+ref.line+'–'+ref.endLine:'')).onclick=()=>host.postMessage({action:'source',name,index})
-            }
+function render(data){
+    content=data.content
+    el('title').textContent=content.title||'New chat'
+    el('instructions').value=content.instructions
+    el('turns').replaceChildren()
+    for(const [index,item] of content.items.entries()){
+        if(item.kind==='folder'){line('small','Root folder changed');continue}
+        if(item.kind==='turn')line('article',item.text,'question')
+        else line('article',item.text)
+        if(item.answer)line('article',item.answer)
+        if(item.repository===data.id)for(const name of item.sources||[]){
+            const ref=item.citations?.find(c=>c.path===name)
+            line('button',name+(ref?' · '+ref.line+'–'+ref.endLine:''),'source').onclick=()=>post('source',{name,index})
         }
-        el('detach').hidden=!m.attachment
-        el('detach').textContent='Remove attachment · '+m.attachment
-        el('prompt').scrollIntoView()
+        if(item.stats)line('small',' '+(item.stats.elapsedMs/1000).toFixed(1)+'s'+(item.stats.usage?' · '+item.stats.usage.output+' tokens':''))
     }
-    if(m.latest!==undefined){
-        el('latest').hidden=false
-        el('saved').textContent=m.latest
+    refresh()
+    el('turns').scrollTop=el('turns').scrollHeight
+}
+function progress(){
+    clearInterval(timer)
+    el('activity').hidden=!(voice||busy)
+    el('activity').classList.toggle('recording',voice==='recording')
+    if(voice||busy){
+        const start=Date.now()
+        const phases={starting:'Starting microphone…',recording:'Recording',transcribing:'Transcribing locally…'}
+        el('phase').textContent=phases[voice] || (cancellable?'Generating locally':'Working…')
+        const tick=()=>el('elapsed').textContent=Math.floor((Date.now()-start)/1000)+'s'+(voice==='recording'?' / 30s':'')
+        tick()
+        timer=setInterval(tick,1000)
+    }
+}
+for(const button of document.querySelectorAll('button')) button.onclick=()=>post(button.id)
+el('finish').onclick=()=>{el('finish').disabled=true;post('finish')}
+el('mode').onchange=()=>{refresh();showTemplate()}
+el('speech').onchange=()=>post('speech',{id:el('speech').value})
+el('template').onchange=showTemplate
+el('options').ontoggle=()=>{if(el('options').open)post('context')}
+el('permissions').onclick=()=>post('grant',{outside:active?.outside})
+el('review').onclick=()=>post('review',{name:el('name').value,text:el('text').value})
+el('apply').onclick=()=>post('apply',{id:reviewId})
+el('ask').onclick=()=>post('ask',{text:el('prompt').value,document:el('mode').value==='document',
+    language:el('language').value,template:el('template').value,instructions:el('instructions').value})
+el('prompt').onkeydown=e=>{
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!busy&&!voice)el('ask').click()}
+}
+function suggest(mode,text){
+    el('mode').value=mode
+    showTemplate()
+    if (!el('prompt').value)el('prompt').value=text
+    refresh()
+    el('prompt').focus()
+}
+el('suggest').onclick=()=>suggest('document',active?.markdown?'Improve the document and clarify usage.':'Describe purpose and usage with an example.')
+el('question').onclick=()=>suggest('chat','Explain the selected code and cite the relevant lines.')
+window.addEventListener('message',({data:m})=>{
+    if(m.connected!==undefined){
+        connected=m.connected
+        if(m.folder)el('folder').textContent=el('folder').title=m.folder
+        el('register').hidden=!m.register
+    }
+    if(m.models){
+        access=m.access
+        const last=el('language').value
+        el('language').replaceChildren(...m.models.map(model=>new Option(model.name+' · CPU',model.id)))
+        for (const id of [last,m.language])if(m.models.some(x=>x.id===id)){el('language').value=id;break}
+        templates=m.templates
+        el('template').replaceChildren(new Option('Automatic template',''),...templates.map(t=>new Option(t.name,t.id)))
+        el('contextInfo').textContent=''
+        el('options').open=false
+    }
+    if('file' in m){
+        const f=m.file
+        if(f?.name!==active?.name){
+            el('mode').value=f?'document':'chat'
+            el('template').value=''
+        }
+        active=f
+        if(m.askMode)el('mode').value='chat'
+        showTemplate()
+        el('mode').options[0].textContent=f?.markdown?'Edit Markdown':f?'Document':'New Markdown'
+        el('welcome').textContent=f?.markdown?'Edit Markdown':f?'Document this file':'Ask about this folder'
+        el('intro').textContent=f?f.name:'Select a file for focused documentation.'
+        el('suggest').textContent=f?.markdown?'Improve this document':'Describe purpose and usage'
+        el('filename').title=f?.name||''
+        el('filename').textContent=(f?.dirty?'Save first · ':'')+(f?.name||'')+(f?.lines?' · L'+f.lines:'')
+        el('prompt').placeholder=f?.markdown?'What should change?':'Ask a question or describe what to cover…'
+    }
+    if(m.content)render(m)
+    if(m.busy!==undefined){busy=m.busy;cancellable=!!m.cancellable;if(busy)el('status').textContent='';progress()}
+    if(m.mic!==undefined)capable=m.mic
+    if(m.speechModel)el('mic').title='Dictate locally with '+m.speechModel
+    if(m.speechChoices){
+        const picker=el('speech')
+        picker.hidden=!m.speechChoices.length
+        const choices=m.speechChoices.map(x=>new Option(x.name,x.id))
+        if(!m.speechId)choices.unshift(new Option('Choose Whisper',''))
+        picker.replaceChildren(...choices)
+        picker.value=m.speechId||''
+    }
+    if(m.dictating!==undefined){voice=m.dictating;progress()}
+    if(m.transcript){
+        const prompt=el('prompt')
+        const from=prompt.selectionStart,to=prompt.selectionEnd
+        const left=/\S$/.test(prompt.value.slice(0,from))?' ':''
+        const right=/^\w/.test(prompt.value.slice(to))?' ':''
+        prompt.setRangeText(left+m.transcript+right,from,to,'end')
+    }
+    if(m.status!==undefined)el('status').textContent=m.status
+    if(m.context)el('contextInfo').textContent=[m.context.system,m.context.root].filter(Boolean).join('\n\n')
+    if(m.accepted)el('prompt').value=''
+    if(m.suggestion)el('prompt').value=m.suggestion
+    if(m.partial!==undefined){
+        const node=el('partial')||line('article','')
+        node.id='partial'
+        node.textContent=m.partial
+        el('turns').scrollTop=el('turns').scrollHeight
     }
     if(m.draft){
-        el('reload').hidden=!m.draft.locked
-        mode('editor')
+        editing=true
+        locked=m.draft.locked
+        el('draftTitle').textContent=locked?m.draft.name:'New Markdown'
         el('name').value=m.draft.name
-        el('name').readOnly=m.draft.locked
         el('text').value=m.draft.text
-        el('editor').scrollIntoView()
     }
-    if(m.review){
-        mode('diff')
-        reviewId=m.review.id
-        el('path').textContent=m.review.path
-        el('before').textContent=m.review.before??'New document'
-        el('after').textContent=m.review.text
-        el('diff').scrollIntoView()
+    if(m.review){reviewId=m.review.id;el('draftTitle').textContent=m.review.path}
+    if(m.mode){
+        reviewId=null
+        if(m.mode==='discard'){
+            locked=editing=false
+            el('latest').hidden=true
+            el('text').value=el('saved').textContent=''
+        }
     }
-    if(m.mode)mode(m.mode==='discard'?'chat':'editor')
+    if(m.latest!==undefined){el('latest').hidden=false;el('saved').textContent=m.latest}
+    refresh()
+    if(m.dictating===false)el('prompt').focus()
 })
-host.postMessage({action:'ready'})
-</script></body></html>
+post('ready')
+</script>
+</body></html>

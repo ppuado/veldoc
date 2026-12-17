@@ -198,6 +198,10 @@ public static class Site
         app.UseStaticFiles();
         app.MapRazorPages();
         var api = app.MapGroup("/api/v1");
+        api.MapPost("/dictation/start", (Account account) => account.Dictation.Start());
+        api.MapPost("/dictation/wait", (Account account,DictationKey key,CancellationToken t) =>
+            account.Dictation.Wait(key.Id,t));
+        api.MapPost("/dictation/insert", (Account account,DictationInsert input) => account.Dictation.Insert(input));
         api.MapGet("/models", (ModelRegistry models, Account account, CancellationToken t) =>
             models.Inventory(account.Chat,false,t));
         api.MapPost("/models/validate", (ModelRegistry models, Account account, CancellationToken t) =>
@@ -212,7 +216,7 @@ public static class Site
         api.MapPost("/workspaces", (Workspace w, HttpContext c, RootRegistration input, CancellationToken t) =>
             w.Register(Owner(c),input,t));
         api.MapPost("/workspaces/match", (Workspace w, HttpContext c, string[] folders) =>
-            folders.Length == 1 ? new { id = w.MatchFolder(Owner(c),folders[0]) } : throw new Failure(400));
+            folders.Length == 1 ? w.EditorAccess(Owner(c),folders[0]) : throw new Failure(400));
         var chats = api.MapGroup("/chats");
         chats.MapGet("/", (ChatStore store, HttpContext c, CancellationToken t) => store.List(Owner(c), t));
         chats.MapGet("/{key:guid}", (ChatStore store, HttpContext c, Guid key) => store.Get(Owner(c), key));

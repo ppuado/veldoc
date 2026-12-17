@@ -3,9 +3,9 @@
   "displayName": "CodeAssistant",
   "publisher": "veldoc",
   "description": "Work with local CodeAssistant chats and review Markdown changes.",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "engines": {
-    "vscode": "^1.95.0"
+    "vscode": "^1.106.0"
   },
   "main": "./extension.js",
   "extensionKind": [
@@ -20,9 +20,31 @@
     }
   },
   "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        { "id": "codeassistant", "title": "CodeAssistant", "icon": "icon.svg" }
+      ]
+    },
+    "views": {
+      "codeassistant": [
+        { "id": "codeassistant.sidebar", "name": "CodeAssistant", "type": "webview" }
+      ]
+    },
     "configuration": {
       "title": "CodeAssistant",
       "properties": {
+        "codeassistant.assetRoot": {
+          "type": "string", "scope": "application", "default": "",
+          "description": "Local staged assets directory for Whisper. Defaults to %LOCALAPPDATA%\\CodeAssistant\\assets. Reload after changes."
+        },
+        "codeassistant.whisper": {
+          "type": "string", "scope": "application", "enum": ["Auto","WhisperBaseEn","WhisperSmallEn"], "default": "Auto",
+          "description": "Local dictation model. Auto prefers Base.en. Switch installed models in the sidebar."
+        },
+        "codeassistant.autoStart": {
+          "type": "boolean", "scope": "application", "default": true,
+          "description": "Start the installed personal CodeAssistant service if the default localhost port refuses connections."
+        },
         "codeassistant.port": {
           "type": "integer", "scope": "application", "minimum": 1024, "maximum": 65535, "default": 7143,
           "description": "Local HTTPS service port. Reload the window after changing it."
@@ -32,6 +54,7 @@
     "commands": [
       {
         "command": "codeassistant.open",
+        "icon": "icon.svg",
         "title": "Open Chat",
         "category": "CodeAssistant"
       },
@@ -52,11 +75,18 @@
       },
       {
         "command": "codeassistant.microphone",
-        "title": "Open Browser Dictation",
+        "title": "Dictate into Prompt",
+        "enablement": "codeassistant.canDictate",
         "category": "CodeAssistant"
       }
     ],
     "menus": {
+      "editor/title": [
+        { "command": "codeassistant.open", "when": "resourceScheme == file", "group": "navigation@90" }
+      ],
+      "commandPalette": [
+        { "command": "codeassistant.microphone", "when": "codeassistant.canDictate" }
+      ],
       "editor/context": [
         {
           "command": "codeassistant.selection",

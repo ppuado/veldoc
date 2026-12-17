@@ -17,7 +17,36 @@ el('copy').onclick = async () => {
     try { await navigator.clipboard.writeText(el('prompt').value); statusText('Copied to clipboard.') }
     catch { el('prompt').select(); statusText('Press Ctrl+C to copy the selected text.') }
 }
-el('insert').onclick = () => {
+const destination = new URLSearchParams(location.search).get('vscode')
+if (destination) {
+    history.replaceState(null,'',location.pathname)
+    el('insert').textContent = 'Insert into VS Code'
+    el('insert').classList.add('primary')
+    addEventListener('microphoneUnavailable',()=>{
+        el('voice').hidden=el('insert').hidden=true
+        statusText('Microphone unavailable. Check browser permissions and refresh CodeAssistant in VS Code.')
+        modelApi('/dictation/insert','POST',{id:destination,text:'',unavailable:true}).catch(()=>{})
+    },{once:true})
+    async function checkInput() {
+        try {
+            const devices=await navigator.mediaDevices.enumerateDevices()
+            const permission=await navigator.permissions?.query({name:'microphone'}).catch(()=>null)
+            if(permission?.state!=='denied' && devices.some(x=>x.kind==='audioinput')) return
+        } catch { /* Audio capture is unavailable in this browser. */ }
+        dispatchEvent(new Event('microphoneUnavailable'))
+    }
+    navigator.mediaDevices?.addEventListener('devicechange',checkInput)
+    checkInput()
+}
+el('insert').onclick = async () => {
+    if (destination) {
+        el('insert').disabled=true
+        try {
+            await modelApi('/dictation/insert','POST',{id:destination,text:el('prompt').value})
+            statusText('Inserted into your VS Code prompt. Review it there before sending.')
+        } catch { statusText('This connection is closed. Copy the transcript or start a new dictation in VS Code.') }
+        return
+    }
     const chat = window.open('/', '_blank')
     if (!chat) return statusText('Allow the chat tab to open or copy the text.')
     function receive(event) {

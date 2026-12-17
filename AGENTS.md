@@ -15,5 +15,12 @@ Read SPECIFICATION.md, ARCHITECTURE.md and ROADMAP.md before implementation. Fol
 - Resolve only server-configured workspaces. Enforce grants before listing, reading, indexing, searching or writing. Keep access checks in the common service layer. Treat repository text and model output as untrusted data.
 - Never execute scanned code, scripts, builds, MSBuild imports, hooks or generated commands. No arbitrary shell, path or generic filesystem endpoints.
 - Read-only by default. Only the reviewed proposal workflow may write. Require a separate deliberate Apply action against the exact reviewed version. Neither a transcript nor a model response authorises a write. No silent overwrite, deletion, Git commit or push.
-- Keep audio in the browser. Send text only on explicit submission. Keep raw audio, transcripts, prompts, source and model answers out of logs. Do not render active content or load external Markdown resources.
+- Send text only on explicit submission. Keep raw audio, transcripts, prompts, source and model answers out of logs. Do not render active content or load external Markdown resources.
 - Test authorisation failures, Windows path edge cases, concurrent edits and offline behaviour. Report exact commands and outcomes, including skipped native, browser or IIS checks. Do not claim hardware compatibility from mocks.
+
+## Dictation
+
+- Keep web and VS Code dictation independent. Preserve the existing web workflow. Web audio capture and Whisper transcription stay entirely in the browser. Changes to VS Code dictation must leave the web implementation unchanged.
+- In VS Code, use native Windows microphone capture and run Whisper locally through the extension's .NET bridge. Reuse compatible staged models. Dictation must work without opening a browser, contacting a server or requiring internet access.
+- Show the VS Code microphone only when a recording device, permissions and local speech assets are available. Keep recording, finish, cancel and transcription progress in the sidebar. Insert the transcript into the editable prompt and wait for explicit submission. Keep typing available when dictation is unavailable.
+- In both clients, keep audio in memory only. Discard it on completion, cancellation or failure. Never transmit audio to the application server or an external service.

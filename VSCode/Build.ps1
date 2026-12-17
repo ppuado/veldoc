@@ -24,7 +24,9 @@ $types = @'
 <Default Extension="json" ContentType="application/json"/>
 <Default Extension="js" ContentType="application/javascript"/>
 <Default Extension="html" ContentType="text/html"/>
+<Default Extension="svg" ContentType="image/svg+xml"/>
 <Default Extension="dll" ContentType="application/octet-stream"/>
+<Default Extension="txt" ContentType="text/plain"/>
 </Types>
 '@
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -37,7 +39,9 @@ try {
         $writer = [IO.StreamWriter]::new($zip.CreateEntry($item.Key).Open())
         try { $writer.Write($item.Value) } finally { $writer.Dispose() }
     }
-    foreach ($file in 'package.json','extension.js','panel.html','bin/Bridge.dll','bin/Bridge.deps.json','bin/Bridge.runtimeconfig.json') {
+    foreach ($file in 'package.json','extension.js','service.js','speech.js','panel.html','icon.svg','bin/Bridge.dll','bin/Bridge.deps.json','bin/Bridge.runtimeconfig.json',
+        'bin/Microsoft.ML.OnnxRuntime.dll','bin/onnxruntime.dll','bin/onnxruntime_providers_shared.dll','bin/System.Numerics.Tensors.dll',
+        'bin/ONNX-LICENSE.txt','bin/ONNX-ThirdPartyNotices.txt') {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $PSScriptRoot $file),"extension/$file") | Out-Null
     }
 } finally {

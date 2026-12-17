@@ -1,3 +1,4 @@
+param([switch]$Dictation,[switch]$FileActions)
 $ErrorActionPreference='Stop'
 $dir=(New-Item -ItemType Directory (Join-Path $env:TEMP ('CodeAssistant-browser-'+[guid]::NewGuid()))).FullName
 $web=(Resolve-Path "$PSScriptRoot/../Web").Path
@@ -19,7 +20,19 @@ try {
     $service=Start-Process "$web/bin/Release/net10.0/Web.exe" -WorkingDirectory $web -WindowStyle Hidden -PassThru
     Start-Sleep -Seconds 3
     if ($service.HasExited -or !(Get-NetTCPConnection -LocalPort 7151 -State Listen -OwningProcess $service.Id)){throw 'Test host unavailable'}
-    node --experimental-websocket "$PSScriptRoot/../Tests/Browser.cjs"
+    if ($FileActions) {
+        node --experimental-websocket "$PSScriptRoot/../Tests/Browser.cjs" --files
+    } elseif ($Dictation) {
+        Add-Type -AssemblyName System.Speech
+        $voice=[Speech.Synthesis.SpeechSynthesizer]::new()
+        try {
+            $voice.SetOutputToWaveFile("$dir/fixture.wav")
+            $voice.Speak('Please document the inventory report and explain how to use it.')
+        } finally { $voice.Dispose() }
+        node --experimental-websocket "$PSScriptRoot/../Tests/Browser.cjs" "$dir/fixture.wav"
+    } else {
+        node --experimental-websocket "$PSScriptRoot/../Tests/Browser.cjs"
+    }
     if ($LASTEXITCODE) {throw 'Browser rehearsal failed'}
 } finally {
     if($service -and !$service.HasExited) {Stop-Process -InputObject $service}

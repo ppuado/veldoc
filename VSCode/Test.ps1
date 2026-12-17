@@ -1,5 +1,6 @@
-param([switch]$Workflow)
+param([switch]$Workflow,[switch]$Speech)
 $ErrorActionPreference = 'Stop'
+if ($Workflow -and $Speech) {throw 'Run the service and standalone speech checks separately.'}
 $sample = (Resolve-Path (Join-Path $PSScriptRoot '../Sample/Inventory')).Path
 $tests = (Resolve-Path (Join-Path $PSScriptRoot 'test/smoke.js')).Path
 $version = (Get-Content -LiteralPath "$PSScriptRoot/package.json" -Raw | ConvertFrom-Json).version
@@ -14,8 +15,17 @@ $extension = (Resolve-Path "$profileDir/extensions/veldoc.veldoc-codeassistant-$
 $report = Join-Path $profileDir 'passed.txt'
 $service = $null
 $oldFixture = $env:VELDOC_FIXTURE
+$oldSpeech = $env:VELDOC_SPEECH_TEST
+$env:VELDOC_SPEECH_TEST = $null
 $env:VELDOC_FIXTURE = $null
 try {
+if ($Speech) {
+    if (Get-NetTCPConnection -State Listen -LocalPort 7164 -ErrorAction SilentlyContinue) {throw 'Test port in use'}
+    New-Item -ItemType Directory "$profileDir/data/User" -Force | Out-Null
+    $settings=@{'codeassistant.port'=7164;'codeassistant.autoStart'=$false;'codeassistant.assetRoot'=(Resolve-Path "$PSScriptRoot/../assets").Path}
+    [IO.File]::WriteAllText("$profileDir/data/User/settings.json",($settings|ConvertTo-Json))
+    $env:VELDOC_SPEECH_TEST = '1'
+}
 if ($Workflow) {
     $sample = (New-Item -ItemType Directory "$profileDir/Inventory").FullName
     New-Item -ItemType Directory "$sample/docs","$profileDir/data/User" -Force | Out-Null
@@ -64,10 +74,12 @@ try {
 }
 $limit = if ($Workflow) { 600000 } else { 45000 }
 if (!$proc.WaitForExit($limit)) { throw "Timed out waiting for test host $($proc.Id). Check the temporary logs." }
-if (!(Test-Path -LiteralPath $report) -or $proc.ExitCode) { throw 'Extension test failed. Check that Inventory is registered and the local site is running.' }
+if (!(Test-Path -LiteralPath $report) -or $proc.ExitCode) { throw "Extension test failed. See $profileDir/out.log and err.log." }
+if ($Speech) { Write-Host 'Standalone sidebar, microphone visibility, finish, cancellation and explicit submission checks passed.'; return }
 Write-Host 'CodeAssistant passed activation, registered root matching, editor selection and panel opening.'
-if ($Workflow) { Write-Host 'Live chat, resume, citation, dirty buffer, stale edit, compare, review and Apply passed.' }
+if ($Workflow) { Write-Host 'Live chat, resume, citation, editor conflicts, reviewed writes, folder creation, open, move and recoverable trash passed.' }
 } finally {
     $env:VELDOC_FIXTURE=$oldFixture
+    $env:VELDOC_SPEECH_TEST=$oldSpeech
     if ($service -and !$service.HasExited) { Stop-Process -InputObject $service }
 }

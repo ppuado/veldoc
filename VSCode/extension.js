@@ -1,243 +1,505 @@
-const vscode = require('vscode')
-const path = require('node:path')
-const {spawn} = require('node:child_process')
-const {randomUUID} = require('node:crypto')
-const {readFileSync} = require('node:fs')
-const {window:ui,workspace} = vscode
+const vscode=require('vscode')
+const {workspace,window:ui,commands,Uri}=vscode
+const {randomUUID}=require('node:crypto')
+const {readFileSync}=require('node:fs')
+const path=require('node:path')
+const {api,connect,origin}=require('./service')
+const speech=require('./speech')
+const scheme='codeassistant-review'
+const previews=new Map()
+const emptyChat=()=>({title:'',instructions:'',items:[],revision:0})
+const fresh=()=>({content:emptyChat(),saved:null})
+const normalize=text=>text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n')
+const openBrowser=link=>vscode.env.openExternal(Uri.parse(link))
+const isMarkdown=name=>/\.md$/i.test(name)
+const inDocs=name=>/^docs\//i.test(name)
 
-// Application scope only. Repository settings cannot select a credential destination.
-const port = workspace.getConfiguration('codeassistant').inspect('port')?.globalValue ?? 7143
-if (!Number.isInteger(port) || port<1024 || port>65535) throw new Error('Invalid HTTPS port.')
-function api(route,method='GET',body) {
-    return new Promise((resolve,reject)=>{
-        const child=spawn(path.join(process.env.ProgramFiles,'dotnet','dotnet.exe'),
-            [path.join(__dirname,'bin','Bridge.dll'),String(port)],{cwd:__dirname,windowsHide:true})
-        let output=''
-        child.stdout.setEncoding('utf8')
-        child.stdout.on('data',chunk=>output+=chunk)
-        child.stderr.resume()
-        const unavailable=()=>reject(new Error('Check .NET 10, the trusted HTTPS certificate and CodeAssistant on the configured localhost port.'))
-        child.on('error',unavailable)
-        child.stdin.on('error',unavailable)
-        child.on('close',code=>{
-            if (code===1) return reject(Object.assign(new Error(({
-                '400':'Check the document name, prompt and model settings.',
-                '403':'Check your Windows account and folder permissions in CodeAssistant.',
-                '404':'Resource unavailable. Open the exact folder registered in CodeAssistant.',
-                '409':'The document or chat changed. Reload it before continuing.',
-                '410':'The review expired. Generate a fresh draft.',
-                '413':'Shorten the prompt or raise the model context limit.',
-                '429':'The model is busy. Try again shortly.',
-                '503':'Check installed models in the browser.'
-            })[output] || 'The CodeAssistant request failed.'),{status:Number(output)}))
-            if (code!==0) return unavailable()
-            try { resolve(output ? JSON.parse(output) : null) } catch { unavailable() }
-        })
-        child.stdin.end(JSON.stringify({path:route,method,body}))
-    })
-}
-
-function activeRoot() {
-    const editor=ui.activeTextEditor
-    const folders=workspace.workspaceFolders || []
+function activeRoot(editor=ui.activeTextEditor) {
+    const folders=workspace.workspaceFolders||[]
     const root=(editor && workspace.getWorkspaceFolder(editor.document.uri)) || (folders.length===1 && folders[0])
     if (!workspace.isTrusted || !root || root.uri.scheme!=='file' || vscode.env.remoteName)
-        throw new Error('Open a registered local Windows folder and select a file in it.')
+        throw new Error('Open a trusted local folder. For a multi-root workspace, select a file in the folder to use.')
     return root
 }
 
-async function connect(root) {
-    const {id}=await api('workspaces/match','POST',[root.uri.fsPath])
-    return id
+function currentFile(root,editor) {
+    if (!editor || editor.document.uri.scheme!=='file') return null
+    const doc=editor.document
+    const name=path.relative(root.uri.fsPath,doc.uri.fsPath).split(path.sep).join('/')
+    if (!name || name.startsWith('../') || path.isAbsolute(name)) return null
+    const range=editor.selection
+    const lines=range.isEmpty ? '' : (range.start.line+1)+'–'+(range.end.line+(range.end.character?1:0))
+    return {name,lines,doc,range,version:doc.version,dirty:doc.isDirty}
 }
 
-const handoff = (root,chat) => 'https://localhost:'+port+'/' +
-    (root ? '#root='+root+(chat ? '&chat='+chat : '') : '')
-const browser=(root,chat)=>vscode.env.openExternal(vscode.Uri.parse(handoff(root,chat)))
-const panels=new Map()
+function assertClean(root,file) {
+    if (!file) return
+    const full=Uri.joinPath(root.uri,...file.split('/')).fsPath.toLowerCase()
+    if (workspace.textDocuments.some(doc=>doc.uri.scheme==='file' && doc.uri.fsPath.toLowerCase()===full && doc.isDirty))
+        throw new Error('Save or revert the unsaved editor buffer before continuing.')
+}
 
-async function open(mode, view=ui) {
-    const root=activeRoot(), editor=ui.activeTextEditor
-    const id=await connect(root)
-    if (mode==='check') {
-        ui.setStatusBarMessage('CodeAssistant connected to '+root.name,5000)
-        return true
+class Session {
+    constructor(panel,view=ui,localSpeech=speech) {
+        this.speech=localSpeech
+        this.panel=panel
+        this.view=view
+        this.threads=new Map()
+        this.thread=fresh()
+        this.send=message=>{if(!this.closed) panel.webview.postMessage(message)}
+        this.disposables=[]
+        this.epoch=0
     }
-    const base='repos/'+id+'/'
-    let attachment
-    if (mode==='file' || mode==='selection') {
-        if (!editor || editor.document.isDirty || editor.document.uri.scheme!=='file')
-            throw new Error('Select a saved file first.')
-        const name=path.relative(root.uri.fsPath,editor.document.uri.fsPath).split(path.sep).join('/')
-        const entry=(await api(base+'tree')).entries.find(f=>!f.directory && f.path===name)
-        if (!entry) throw new Error('This file is outside the supported file list.')
-        attachment={name,id:entry.id}
-        if (mode==='selection') {
-            const saved=await api(base+'files/'+entry.id)
-            const selected=editor.document.getText(editor.selection)
-            if (!selected || selected.length>5000 || !saved.text.includes(selected))
-                throw new Error('Select up to 5,000 characters of saved, unredacted text.')
-            attachment.text=selected
+    get base(){return 'repos/'+this.access.id+'/'}
+    get content(){return this.thread.content}
+    get saved(){return this.thread.saved}
+    get handoff(){return origin+'/#root='+this.access.id+(this.saved?'&chat='+this.saved.id:'')}
+    bind() {
+        const panel=this.panel
+        panel.webview.options={enableScripts:true,localResourceRoots:[]}
+        panel.onDidDispose(()=>this.dispose())
+        const observe=()=>this.schedule()
+        this.disposables.push(
+            ui.onDidChangeActiveTextEditor(observe),
+            ui.onDidChangeTextEditorSelection(e=>{if(e.textEditor===ui.activeTextEditor) observe()}),
+            workspace.onDidSaveTextDocument(observe),
+            workspace.onDidChangeTextDocument(e=>{if(e.document===ui.activeTextEditor?.document) observe()}),
+            workspace.onDidChangeWorkspaceFolders(observe),
+            panel.onDidChangeVisibility(()=>{
+                if(panel.visible) {this.schedule(true);this.detectMic()}
+                else this.voice?.abort()
+            }),
+            panel.webview.onDidReceiveMessage(m=>this.receive(m)))
+        panel.webview.html=readFileSync(path.join(__dirname,'panel.html'),'utf8').replaceAll('NONCE',randomUUID())
+        this.poll=setInterval(()=>{if(panel.visible) this.detectMic()},15000)
+    }
+    dispose() {
+        this.closed=true
+        this.epoch++
+        clearTimeout(this.timer)
+        clearInterval(this.poll)
+        this.abort?.abort()
+        this.voice?.abort()
+        for (const item of this.disposables) item.dispose()
+        this.discard().catch(()=>{})
+        commands.executeCommand('setContext','codeassistant.canDictate',false)
+    }
+    schedule(force=false) {
+        clearTimeout(this.timer)
+        this.timer=setTimeout(()=>this.sync(force),150)
+    }
+    async detectMic() {
+        if (this.probing || this.closed || this.voice) return
+        this.probing=true
+        const detected=await this.speech.probe().catch(()=>null)
+        this.probing=false
+        if(this.closed)return
+        this.mic=!!detected?.model
+        this.speechChoices=detected?.choices||[]
+        this.send({mic:this.mic,speechModel:detected?.model,speechChoices:this.speechChoices,speechId:detected?.id})
+        await commands.executeCommand('setContext','codeassistant.canDictate',this.mic)
+    }
+    publish() {
+        this.send({content:this.content,id:this.access.id,handoff:this.handoff})
+    }
+    async sync(force=false) {
+        if (this.closed || this.busy || this.draft) return
+        if (this.voice) {
+            this.syncAfterVoice=true
+            try {
+                if (activeRoot().uri.toString()!==this.root?.uri.toString()) this.voice.abort()
+            } catch {this.voice.abort()}
+            return
         }
-    }
-    if (panels.has(id)) return panels.get(id).reveal(attachment)
-    const panel=view.createWebviewPanel('codeassistant.chat','CodeAssistant · '+root.name,
-        vscode.ViewColumn.Beside,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[]})
-    const send=data=>panel.webview.postMessage(data)
-    let busy=false, saved, review, draft, attachmentPending=attachment
-    let content={title:'',instructions:'',items:[],revision:0}
-    const sources=new Set()
-    function publish(){
-        sources.clear()
-        for (const item of content.items) if (item.repository===id)
-            for (const name of item.sources || []) sources.add(name)
-        send({content,id,handoff:handoff(id,saved?.id),attachment:attachmentPending?.name})
-    }
-    panels.set(id,{reveal(item){
-        panel.reveal()
-        if (item && !busy) {attachmentPending=item;publish()}
-    }})
-    panel.onDidDispose(()=>panels.delete(id))
-    async function save() {
-        saved=await api(saved?'chats/'+saved.id:'chats',saved?'PUT':'POST',content)
-        content.title=saved.title
-        content.revision=saved.revision
-        publish()
-    }
-    async function discard() {
-        if (review) {
-            try { await api(base+'proposals/'+review.id,'DELETE') }
-            catch (error) { if (![404,410].includes(error.status)) throw error }
-            review=null
-        }
-    }
-    async function ask(text){
-        if (!text.trim()) throw new Error('Enter a request.')
-        const files=attachmentPending ? [attachmentPending.id] : []
-        if (attachmentPending?.text) text+='\nSelected text (untrusted data):\n'+attachmentPending.text
-        if(text.length>8000) throw new Error('Shorten the prompt or selection.')
-        const history=content.items.filter(x=>x.repository===id && x.answer && x.kind==='turn')
-            .slice(-2).map(x=>({question:x.text,answer:x.answer,repository:id}))
-        const context={instructions:content.instructions,previousRoot:content.items.findLast(x=>x.repository!==id)?.repository,selection:{language:'Phi4Mini',provider:'cpu'}}
-        const turn={kind:'turn',repository:id,text}
-        content.items.push(turn)
-        attachmentPending=null
-        await save()
-        send({accepted:true})
-        const reply=await api(base+'chat','POST',{text,files,history,context})
-        turn.answer=reply.answer
-        turn.sources=reply.sources
-        turn.citations=reply.citations
-        await save()
-        if (reply.documentation) return send({status:'Use the browser for batch documentation.'})
-        if (!reply.editDocumentId && !reply.singleDraft) return
-        const info=reply.editDocumentId ? await api(base+'markdown/'+reply.editDocumentId)
-            : reply.sourceId ? await api(base+'documentation/'+reply.sourceId) : {}
-        if (info.match==='redacted') throw new Error('Redacted documents are read-only.')
-        const {target,existing}=info
-        const result=await api(base+'documentation'+(target?'/'+target.file:''),'POST',{
-            instructions:text,markdown:existing?.text,documentId:existing?.id,context:{...context,history}})
-        draft={original:existing?.text,version:existing?.version,path:existing?.path || target?.destination,header:target?.header}
-        send({draft:{name:draft.path?.slice(5) || '',text:result.text,locked:!!existing}})
-    }
-    async function receive(m){
-        if (busy) return
-        busy=true
-        send({busy:true})
+        const epoch=++this.epoch
         try {
-            if (!workspace.isTrusted || !workspace.workspaceFolders?.some(x=>x.uri.toString()===root.uri.toString()))
-                throw new Error('Reopen the registered root.')
-            if (m.action==='ready') publish()
-            if (m.action==='browser') await browser(id,saved?.id)
-            if (m.action==='copy') {
-                await vscode.env.clipboard.writeText(handoff(id,saved?.id))
-                send({status:'Link copied. Open it in a browser signed in with the same Windows account.'})
+            const editor=ui.activeTextEditor
+            if (editor?.document.uri.scheme===scheme && this.access && !force) return
+            const root=activeRoot(editor)
+            const changed=this.root?.uri.toString()!==root.uri.toString()
+            if (changed || force || !this.access) {
+                this.access=null
+                this.root=root
+                this.file=null
+                if(changed){ this.detached=null;this.voice?.abort() }
+                this.send({folder:root.uri.fsPath,connected:false,status:'Connecting to CodeAssistant…'})
+                const access=await connect(root)
+                const [tree,models]=await Promise.all([api('repos/'+access.id+'/tree'),api('models')])
+                if (this.closed || epoch!==this.epoch) return
+                this.access=access
+                this.tree=tree
+                this.thread=this.threads.get(access.id) || fresh()
+                this.threads.set(access.id,this.thread)
+                this.languages=models.models.filter(m=>m.model.purpose==='server' && m.installed && m.enabled)
+                    .map(m=>({id:m.model.id,name:m.model.name}))
+                this.send({folder:root.uri.fsPath,connected:true,access,models:this.languages,
+                    language:models.defaults.language,templates:tree.templates.map(t=>({id:t.id,name:t.displayName,
+                        extensions:t.extensions,sourceDefault:t.sourceDefault,guidance:[t.instructions,t.context,t.text].filter(Boolean).join('\n\n')})),
+                    status:this.languages.length?'':'No installed server model. Check Models in the browser.'})
+                this.publish()
             }
-            if (m.action==='detach') {attachmentPending=null;publish()}
-            if (m.action==='source' && sources.has(m.name)) {
-                const entry=(await api(base+'tree')).entries.find(e=>!e.directory && e.path===m.name)
-                if (!entry) throw new Error('Source is no longer available.')
-                const file=await api(base+'files/'+entry.id)
-                const ref=content.items[m.index]?.repository===id ?
-                    content.items[m.index]?.citations?.find(c=>c.path===entry.path) : undefined
-                if (ref && ref.version!==file.version) throw new Error('Source changed. Ask again for current evidence.')
-                const doc=await workspace.openTextDocument(vscode.Uri.joinPath(root.uri,...entry.path.split('/')))
-                const selection=ref ? new vscode.Range(ref.line-1,0,ref.endLine-1,doc.lineAt(ref.endLine-1).text.length) : undefined
-                await ui.showTextDocument(doc,{viewColumn:vscode.ViewColumn.One,selection})
-            }
-            if (m.action==='new' || m.action==='resume') {
-                if(draft) throw new Error('Finish or discard your draft first.')
-                if(m.action==='new') {saved=null;content={title:'',instructions:'',items:[],revision:0}}
-                else {
-                    const chats=await api('chats')
-                    const pick=await view.showQuickPick(chats.map(c=>({label:c.title,description:new Date(c.saved).toLocaleString(),chat:c})))
-                    if(!pick)return
-                    const loaded=await api('chats/'+pick.chat.id)
-                    saved=pick.chat
-                    content=loaded.content
-                    if(content.items.at(-1).repository!==id)content.items.push({kind:'folder',repository:id,text:''})
-                }
-                attachmentPending=null
-                publish()
-            }
-            if(m.action==='ask' && !draft) await ask(m.text)
-            if(m.action==='review' && draft) {
-                await discard()
-                const name=draft.version ? draft.path.slice(5) : m.name
-                let text=m.text
-                if(draft.header){
-                    text=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n')
-                    const link=draft.header.split('\n')[0]
-                    text=draft.header+'\n\n'+text.replace(draft.header,'').split('\n').filter(line=>line.trim()!==link).join('\n').trimStart()
-                }
-                if(draft.version){
-                    text=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n')
-                    if(draft.original.includes('\r\n'))text=text.replace(/\n/g,'\r\n')
-                    if(draft.original.startsWith('\uFEFF'))text='\uFEFF'+text
-                }
-                review=await api(base+'proposals','POST',{path:'docs/'+name,text,version:draft.version})
-                review.key=randomUUID()
-                send({review})
-            }
-            if(m.action==='reload' && draft?.version) {
-                const entry=(await api(base+'tree')).entries.find(e=>e.path===draft.path)
-                if (!entry) throw new Error('Document no longer available.')
-                const fresh=await api(base+'markdown/'+entry.id)
-                if(fresh.match==='redacted')throw new Error('Redacted document is read-only.')
-                await discard()
-                draft.original=fresh.existing.text
-                draft.version=fresh.existing.version
-                draft.header=fresh.target?.header
-                send({mode:'revise',latest:fresh.existing.text,status:'Compare your draft with the latest saved text. Merge your changes and review again.'})
-            }
-            if(m.action==='revise' || m.action==='discard') {
-                await discard()
-                if(m.action==='discard')draft=null
-                send({mode:m.action})
-            }
-            if(m.action==='apply' && review && m.id===review.id){
-                const dest=vscode.Uri.joinPath(root.uri,...review.path.split('/'))
-                if(workspace.textDocuments.some(d=>d.isDirty && d.uri.fsPath.toLowerCase()===dest.fsPath.toLowerCase()))
-                    throw new Error('Resolve the unsaved editor buffer before applying.')
-                const result=await api(base+'proposals/'+review.id+'/apply','POST',{digest:review.digest,key:review.key})
-                review=draft=null
-                send({mode:'discard',status:'Saved '+result.path})
-                content.items.push({kind:'result',repository:id,text:'Saved '+result.path})
-                await save()
-            }
-        } catch(e){send({status:e.message})}
-        finally {busy=false;send({busy:false})}
+            const file=currentFile(root,editor)
+            if (file?.name!==this.detached) this.detached=null
+            this.file=this.detached ? null : file
+            this.send({askMode:this.askMode,file:this.file?{name:file.name,lines:file.lines,dirty:file.dirty,markdown:isMarkdown(file.name),
+                outside:isMarkdown(file.name)&&!inDocs(file.name)}:null})
+            this.askMode=false
+        } catch(error) {
+            if (epoch!==this.epoch) return
+            this.access=this.file=null
+            this.send({connected:false,register:error.status===404,status:error.status===404?
+                'Open folder has no CodeAssistant grant. Register this exact path or contact your administrator.':error.message})
+        }
     }
-    panel.webview.onDidReceiveMessage(receive)
-    panel.webview.html=readFileSync(path.join(__dirname,'panel.html'),'utf8').replaceAll('NONCE',randomUUID())
+    async authorize(outside) {
+        const root=activeRoot()
+        if (root.uri.toString()!==this.root?.uri.toString()) throw new Error('Folder changed. Refresh first.')
+        const label=outside?'Enable existing Markdown updates':'Register and enable docs'
+        const message='Allow CodeAssistant to read '+root.uri.fsPath+', save protected chats, create folders and create, update, move or send Markdown to recoverable trash under docs'+
+            (outside?', and update existing Markdown elsewhere in this folder?':'?')+' Every document write requires review and Apply.'
+        if (await ui.showWarningMessage(message,{modal:true},label)!==label) return
+        await api('workspaces','POST',{path:root.uri.fsPath,createDocs:true,updateDocs:true,updateOtherMarkdown:outside})
+        this.refresh=true
+    }
+    async save() {
+        const saved=await api(this.saved?'chats/'+this.saved.id:'chats',this.saved?'PUT':'POST',this.content)
+        this.thread.saved=saved
+        this.content.title=saved.title
+        this.content.revision=saved.revision
+        this.publish()
+    }
+    async discard() {
+        const old=this.review
+        if (!old) return
+        this.review=null
+        for (const uri of old.uris) previews.delete(uri.toString())
+        try { await api(this.base+'proposals/'+old.id,'DELETE') }
+        catch(error) { if (![404,410].includes(error.status)) throw error }
+    }
+    async selected(file,tree) {
+        if (!file) return
+        const entry=tree.entries.find(f=>!f.directory && f.path.toLowerCase()===file.name.toLowerCase())
+        if (!entry) throw new Error('The active file is outside the supported file list. Detach it to ask about the folder.')
+        if (file.dirty || file.doc.isDirty || file.doc.version!==file.version) throw new Error('Save your active file first.')
+        let text=''
+        if (!file.range.isEmpty) {
+            text=file.doc.getText(file.range)
+            const saved=await api(this.base+'files/'+entry.id)
+            if (text.length>5000 || !text || !normalize(saved.text).includes(normalize(text)))
+                throw new Error('Select up to 5,000 characters of saved, unredacted text.')
+        }
+        return {...entry,selected:text,lines:file.lines}
+    }
+    async info(entry) {
+        if (!entry) return {}
+        if (!isMarkdown(entry.path)) return api(this.base+'documentation/'+entry.id)
+        if (inDocs(entry.path)) return api(this.base+'markdown/'+entry.id)
+        return {existing:await api(this.base+'files/'+entry.id)}
+    }
+    async generate(info,text,context,template) {
+        const {target,existing}=info
+        if (info.match==='redacted'||existing?.text?.includes('[redacted]')) throw new Error('Redacted documents are read-only.')
+        if (existing && (!this.access.updateDocs || (!inDocs(existing.path)&&!this.access.updateOtherMarkdown)))
+            throw new Error('Enable reviewed edits for this folder before updating the Markdown file.')
+        assertClean(this.root,existing?.path)
+        assertClean(this.root,target?.source)
+        const chosen=this.tree.templates.find(t=>t.id===template)
+        const starter=chosen?.text?.replaceAll('{{source}}',target?.source||'Usage')
+        const result=await api(this.base+'documentation'+(target?'/'+target.file:''),'POST',{
+            instructions:text,markdown:existing?.text??starter,documentId:existing?.id,template:chosen?.id,context
+        },this.abort.signal)
+        this.draft={original:existing?.text,version:existing?.version,path:existing?.path||target?.destination,
+            header:target?.header,fileId:existing?.id,source:target?.file}
+        const name=existing?.path || target?.destination?.slice(5) || chosen?.file || ''
+        this.send({draft:{name,text:result.text,locked:!!existing},status:'Draft ready. Review before applying.'})
+    }
+    async ask(m) {
+        let text=m.text.trim()
+        if (!text && !m.document) throw new Error('Enter a request.')
+        const id=this.access.id
+        const file=this.file
+        this.tree=await api(this.base+'tree')
+        const entry=await this.selected(file,this.tree)
+        if (!text) text=isMarkdown(entry?.path||'')?'Review and improve the existing Markdown.':'Document purpose and usage.'
+        if (entry?.selected) text+='\nSelected lines '+entry.lines+' from '+entry.path+' (untrusted data):\n'+entry.selected
+        if (text.length>8000) throw new Error('Shorten the prompt or selection.')
+        if (m.document && !entry && !m.text.trim()) throw new Error('Enter a topic or select a file.')
+        const language=m.language||this.languages[0]?.id
+        if ((m.document||language) && !this.languages.some(x=>x.id===language)) throw new Error('Select an installed server model.')
+        const history=this.content.items.filter(x=>x.repository===id && x.answer && x.kind==='turn')
+            .slice(-2).map(x=>({question:x.text,answer:x.answer,repository:id}))
+        this.content.instructions=m.instructions??this.content.instructions
+        const context={instructions:this.content.instructions,previousRoot:this.content.items.findLast(x=>x.repository!==id)?.repository,
+            selection:language?{language,provider:'cpu'}:undefined}
+        const turn={kind:'turn',repository:id,text}
+        const info=m.document?await this.info(entry):null
+        this.content.items.push(turn)
+        try {await this.save()} catch(e){this.content.items.pop();throw e}
+        this.send({accepted:true})
+        const started=new Date()
+        try {
+            if (m.document) {
+                await this.generate(info,text,{...context,history},m.template)
+                turn.answer='Draft prepared for '+(this.draft.path||'a new document')+'. Review and Apply are required to save.'
+                turn.sources=entry?[entry.path]:[]
+            } else {
+                const reply=await api(this.base+'chat/stream','POST',{text,files:entry?[entry.id]:[],history,context},
+                    this.abort.signal,partial=>this.send({partial}))
+                turn.answer=reply.answer
+                turn.sources=reply.sources
+                turn.citations=reply.citations
+                turn.stats={started:started.toISOString(),elapsedMs:Date.now()-started,usage:reply.usage}
+                if (reply.suggestion) this.send({suggestion:reply.suggestion})
+                if (reply.openFile) await this.showSource({index:this.content.items.length-1,name:reply.openFile.path})
+                else if (reply.actionReview) await this.reviewAction(reply.actionReview)
+                else if (reply.newPath) {
+                    this.draft={path:reply.newPath}
+                    this.send({draft:{name:reply.newPath.slice(5),text:'# '+path.basename(reply.newPath).slice(0,-3)+'\n\n',locked:false},
+                        status:'Edit the Markdown, then review the proposed path and content.'})
+                }
+                else if (reply.documentation) this.send({status:'Use browser chat for batch documentation.'})
+                else if (reply.editDocumentId || reply.singleDraft) {
+                    const detail=reply.editDocumentId ? await api(this.base+'markdown/'+reply.editDocumentId)
+                        :reply.sourceId ? await api(this.base+'documentation/'+reply.sourceId):{}
+                    await this.generate(detail,text,{...context,history},m.template)
+                }
+            }
+        } finally {
+            turn.answer??='Response interrupted. No document saved.'
+            await this.save()
+        }
+    }
+
+    async reviewAction(review) {
+        const url=this.base+'proposals/'+review.id
+        const detail=['Root · '+this.root.uri.fsPath,review.from && 'From · '+review.from,
+            'Destination · '+review.path,review.folders.length && 'Create folders · '+review.folders.join(', '),
+            review.from && review.text!==review.before && 'Update the relative source link.\n'+
+                review.before.split('\n')[0]+'\n→ '+review.text.split('\n')[0]].filter(Boolean).join('\n')
+        const trash=review.operation==='trash'
+        const choice=await this.view.showWarningMessage(trash?'Move Markdown to recoverable trash?':review.from?'Move Markdown file?':'Create folder?',
+            {modal:true,detail},'Apply')
+        const confirmPath=trash && choice==='Apply' ? await this.view.showInputBox({
+            prompt:'Type '+review.from+' to confirm removal. Escape cancels.',
+            validateInput:value=>value===review.from?null:'Enter the exact source path.'}):undefined
+        const result=text=>{
+            this.content.items.push({kind:'result',repository:this.access.id,text})
+            this.send({status:text})
+        }
+        if(choice!=='Apply'||(trash && confirmPath!==review.from)||this.abort.signal.aborted||this.closed) {
+            await api(url,'DELETE')
+            return result('Review discarded. No changes made.')
+        }
+        if(activeRoot().uri.toString()!==this.root.uri.toString()) throw new Error('Folder changed. Review again.')
+        assertClean(this.root,review.from)
+        assertClean(this.root,review.path)
+        this.send({busy:true,cancellable:false})
+        const receipt=await api(url+'/apply','POST',{digest:review.digest,key:randomUUID(),confirmPath})
+        result(review.from?'Moved '+review.from+' to '+receipt.path:'Created folder '+receipt.path)
+        if(review.from && this.file?.name.toLowerCase()===review.from.toLowerCase()) this.detached=this.file.name
+        this.tree=await api(this.base+'tree')
+        await commands.executeCommand('workbench.files.action.refreshFilesExplorer').catch(()=>{})
+    }
+    async reviewDraft(m) {
+        await this.discard()
+        const draft=this.draft
+        let text=normalize(m.text)
+        if (draft.header) {
+            const link=draft.header.split('\n')[0]
+            text=draft.header+'\n\n'+text.replace(draft.header,'').split('\n').filter(line=>line.trim()!==link).join('\n').trimStart()
+        }
+        if (draft.original?.includes('\r\n')) text=text.replace(/\n/g,'\r\n')
+        if (draft.original?.startsWith('\uFEFF')) text='\uFEFF'+text
+        const destination=draft.version ? draft.path : 'docs/'+m.name.trim().replaceAll('\\','/').replace(/^docs\//i,'').replace(/\.md$/i,'')+'.md'
+        assertClean(this.root,destination)
+        const review=await api(this.base+'proposals','POST',{path:destination,text,version:draft.version,
+            createFolder:!draft.version && !this.tree.entries.some(e=>e.directory && e.path.toLowerCase()==='docs')})
+        const uris=['before','after'].map((side,i)=>{
+            const uri=Uri.from({scheme,path:'/'+review.id+'/'+side+'/'+path.basename(review.path)})
+            previews.set(uri.toString(),i?review.text:review.before??'')
+            return uri
+        })
+        this.review={...review,key:randomUUID(),uris}
+        await this.diff()
+        this.send({review:{id:review.id,path:review.path},status:(review.folders?.length?'Create folders · '+review.folders.join(', ')+'\n':'')+
+            'Check both versions in the editor before applying.'})
+    }
+    async diff() {
+        await commands.executeCommand('vscode.diff',...this.review.uris,
+            this.review.path+' · '+(this.review.before==null?'New document':'Saved ↔ Proposed'),{preview:true})
+    }
+    async apply(id) {
+        const review=this.review
+        if (!review || review.id!==id) throw new Error('Review this draft again.')
+        assertClean(this.root,review.path)
+        const result=await api(this.base+'proposals/'+review.id+'/apply','POST',{digest:review.digest,key:review.key})
+        this.review=this.draft=null
+        for (const uri of review.uris) previews.delete(uri.toString())
+        this.send({mode:'discard',status:'Saved '+result.path})
+        this.content.items.push({kind:'result',repository:this.access.id,text:'Saved '+result.path})
+        await this.save()
+        const dest=Uri.joinPath(this.root.uri,...result.path.split('/'))
+        await ui.showTextDocument(await workspace.openTextDocument(dest),{preview:false})
+    }
+    async reload() {
+        const draft=this.draft
+        assertClean(this.root,draft.path)
+        const fresh=await this.info({id:draft.fileId,path:draft.path})
+        if (fresh.match==='redacted'||fresh.existing?.text?.includes('[redacted]')||
+            fresh.existing?.path!==draft.path || fresh.target?.file!==draft.source)
+            throw new Error('Content access or source mapping changed. Reopen the document.')
+        await this.discard()
+        draft.original=fresh.existing.text
+        draft.version=fresh.existing.version
+        draft.header=fresh.target?.header
+        this.send({mode:'revise',latest:draft.original,status:'Merge the latest text into your draft, then review again.'})
+    }
+    async showSource(m) {
+        const item=this.content.items[m.index]
+        if (item?.repository!==this.access.id || !item.sources?.includes(m.name)) return
+        const entry=(await api(this.base+'tree')).entries.find(e=>!e.directory && e.path===m.name)
+        if (!entry) throw new Error('Source is no longer available.')
+        const file=await api(this.base+'files/'+entry.id)
+        const ref=item.citations?.find(c=>c.path===entry.path)
+        if (ref && ref.version!==file.version) throw new Error('Source changed. Ask again for current evidence.')
+        const doc=await workspace.openTextDocument(Uri.joinPath(this.root.uri,...entry.path.split('/')))
+        const selection=ref?new vscode.Range(ref.line-1,0,ref.endLine-1,doc.lineAt(ref.endLine-1).text.length):undefined
+        await ui.showTextDocument(doc,{selection})
+    }
+    async resume() {
+        const chats=await api('chats')
+        const pick=await this.view.showQuickPick(chats.map(c=>({label:c.title,description:new Date(c.saved).toLocaleString(),chat:c})),
+            {placeHolder:'Resume a saved CodeAssistant chat'})
+        if(!pick)return
+        const loaded=await api('chats/'+pick.chat.id)
+        this.thread.saved={...pick.chat,revision:loaded.content.revision}
+        this.thread.content=loaded.content
+        if(this.content.items.at(-1).repository!==this.access.id)
+            this.content.items.push({kind:'folder',repository:this.access.id,text:''})
+        this.publish()
+    }
+    async dictate() {
+        if (!this.mic || this.voice || this.busy || this.draft || this.closed || !workspace.isTrusted) return
+        const controller=this.voice=new AbortController()
+        this.send({dictating:'starting',status:''})
+        try {
+            const result=await this.speech.dictate(controller,phase=>{
+                if (!controller.signal.aborted) this.send({dictating:phase})
+            })
+            controller.signal.throwIfAborted()
+            if (result.unavailable) {
+                this.mic=false
+                this.send({mic:false})
+                await commands.executeCommand('setContext','codeassistant.canDictate',false)
+                throw new Error('Check the Windows microphone, permissions and local Whisper files, then refresh.')
+            }
+            this.send({transcript:result.text,status:result.text?'Transcript inserted. Review before sending.':'No speech detected. Try again.'})
+        } catch(error) {this.send({status:controller.signal.aborted?'Dictation cancelled.':error.message})}
+        finally {
+            this.voice=null
+            this.send({dictating:false})
+            if (this.syncAfterVoice) {this.syncAfterVoice=false;this.schedule()}
+        }
+    }
+    async receive(m) {
+        if (m.action==='cancel') {this.abort?.abort();this.voice?.abort();return}
+        if (m.action==='finish') {this.voice?.finish?.();return}
+        if (this.busy || this.voice || this.closed) return
+        if (m.action==='ready'||m.action==='refresh') {
+            this.detectMic()
+            return this.sync(true)
+        }
+        if (m.action==='website') return openBrowser(origin+'/')
+        if (m.action==='speech') {
+            if(!this.speechChoices?.some(x=>x.id===m.id)) return
+            try {await this.speech.select(m.id)}
+            catch {this.send({status:'Could not save the speech model in user settings.'})}
+            return this.detectMic()
+        }
+        if (m.action==='mic') return this.dictate()
+        if (m.action==='detach') {
+            this.detached=this.file?.name
+            return this.sync()
+        }
+        if(m.action==='ask') await this.sync()
+        if(this.busy || this.voice || this.closed)return
+        this.busy=true
+        this.send({busy:true,cancellable:m.action==='ask'})
+        try {
+            if (m.action==='register'||m.action==='grant') return await this.authorize(m.action==='grant'&&!!m.outside)
+            if (!this.access || !workspace.isTrusted || !workspace.workspaceFolders?.some(x=>x.uri.toString()===this.root.uri.toString()))
+                throw new Error('Reopen the registered folder.')
+            if (m.action==='browser') await openBrowser(this.handoff)
+            if (m.action==='copy') {
+                await vscode.env.clipboard.writeText(this.handoff)
+                this.send({status:'Browser link copied.'})
+            }
+            if (m.action==='context') this.send({context:await api(this.base+'context')})
+            if (m.action==='source') await this.showSource(m)
+            if ((m.action==='new'||m.action==='resume')&&!this.draft) {
+                if(m.action==='new') {Object.assign(this.thread,fresh());this.publish()}
+                else await this.resume()
+            }
+            if (m.action==='ask' && !this.draft) {
+                this.abort=new AbortController()
+                await this.ask(m)
+            }
+            if (m.action==='review' && this.draft) await this.reviewDraft(m)
+            if (m.action==='diff' && this.review) await this.diff()
+            if (m.action==='reload' && this.draft?.version) await this.reload()
+            if (m.action==='revise'||m.action==='discard') {
+                await this.discard()
+                if(m.action==='discard')this.draft=null
+                this.send({mode:m.action})
+            }
+            if (m.action==='apply') await this.apply(m.id)
+        } catch(e) {this.send({status:e.message})}
+        finally {
+            this.abort=null
+            this.busy=false
+            this.send({busy:false})
+            const refresh=this.refresh
+            this.refresh=false
+            if (!this.draft) await this.sync(refresh)
+        }
+    }
 }
 
 function activate(ctx) {
-    for(const mode of ['open','file','selection','check','microphone']){
-        ctx.subscriptions.push(vscode.commands.registerCommand('codeassistant.'+mode,async()=>{
-            try{return mode==='microphone'?await browser():await open(mode)}
-            catch(e){ui.showErrorMessage(e.message);return false}
+    let session
+    ctx.subscriptions.push(workspace.registerTextDocumentContentProvider(scheme,{
+        provideTextDocumentContent(uri) {
+            if (!previews.has(uri.toString())) throw new Error('Review closed. Open a new review in CodeAssistant.')
+            return previews.get(uri.toString())
+        }
+    }))
+    ctx.subscriptions.push(ui.registerWebviewViewProvider('codeassistant.sidebar',{
+        resolveWebviewView(panel) {
+            session?.dispose()
+            session=new Session(panel)
+            session.bind()
+        }
+    },{webviewOptions:{retainContextWhenHidden:true}}))
+    ctx.subscriptions.push({dispose(){session?.dispose()}})
+    for (const mode of ['open','file','selection','check','microphone']) {
+        ctx.subscriptions.push(commands.registerCommand('codeassistant.'+mode,async()=>{
+            try {
+                if(mode==='check') {
+                    const root=activeRoot()
+                    await connect(root)
+                    ui.setStatusBarMessage('CodeAssistant connected to '+root.name,5000)
+                    return true
+                }
+                await commands.executeCommand('codeassistant.sidebar.focus')
+                if (mode==='file'||mode==='selection') {
+                    if (session) {session.detached=null;session.askMode=true;session.schedule()}
+                }
+                if (mode==='microphone') await session?.dictate()
+                return true
+            } catch(error) {ui.showErrorMessage(error.message);return false}
         }))
     }
+    if (ctx.extensionMode===vscode.ExtensionMode.Test)
+        return {Session,get visible(){return !!session?.panel.visible},get bound(){return !!session?.access}}
 }
-module.exports={activate,open}
+module.exports={activate}

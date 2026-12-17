@@ -1,6 +1,7 @@
 # Shared by download, verification and export. No network calls outside Download.
 $ErrorActionPreference = 'Stop'
-$catalog = Get-Content -LiteralPath "$PSScriptRoot/../assets/manifests/models.json" -Raw | ConvertFrom-Json
+$manifestText = Get-Content -LiteralPath "$PSScriptRoot/../assets/manifests/models.json" -Raw -Encoding UTF8
+$catalog = $manifestText | ConvertFrom-Json
 $central = [IO.Path]::GetFullPath("$PSScriptRoot/../assets")
 $profileAssets = Join-Path $env:LOCALAPPDATA 'CodeAssistant/assets'
 if (!$AssetRoot) { $AssetRoot = $central }

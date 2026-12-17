@@ -1,6 +1,30 @@
 # CodeAssistant · Local repository chat
 
+**Restricted Windows development setup** — Start with [the browser and standalone server](docs/LocalServer.md), then [install and test the VS Code extension](docs/VSCode.md). Both guides include a prebuilt option for machines without NuGet access. Codex is optional.
+
 Type or dictate, inspect a Windows working folder, search the source, chat using local models and review Markdown changes. Personal mode uses the current Windows account. Shared hosting uses separate per-SID grants and private state. See [IIS setup and account validation](docs/IIS.md) and the [current checkpoint](PROGRESS.md) for validated features and remaining hardware checks.
+
+## Portable laptop download
+
+Run `.\scripts\Build-AssetDownloader.ps1` to generate a standalone script in Downloads. Copy only that script to the connected Windows laptop. From PowerShell in Downloads run
+
+~~~powershell
+.\Get-VelDocAssets.ps1
+.\Get-VelDocAssets.ps1 -VerifyOnly
+~~~
+
+The default bundle in `%USERPROFILE%\Downloads\VelDoc_assets\assets` contains Whisper Small.en, Qwen2.5-Coder 1.5B Instruct for the browser, their Transformers.js and WASM runtimes and the project manifest. Append `-Include7B` to both commands for Qwen2.5-Coder 7B Instruct on the server and VS Code. Rerun after interruptions to resume. Valid files are reused. Existing extra files are retained. Use an empty destination for a clean subset. Windows curl.exe and tar.exe must be available. Network policy must allow registry.npmjs.org, huggingface.co and their HTTPS download redirects.
+
+Transfer the entire VelDoc_assets folder. Verify against the matching checkout on the restricted machine from the repository root, replacing the drive path as needed.
+
+~~~powershell
+$models = 'WhisperSmallEn','QwenCoder1_5B'
+# If included, add the CPU model before verification
+# $models += 'QwenCoder7B'
+.\scripts\Test-Assets.ps1 -AssetRoot D:\VelDoc_assets\assets -Model $models
+~~~
+
+Use that inner assets directory as CodeAssistant.AssetRoot or merge its contents into the checkout's assets folder. For native speech run `.\VSCode\Register-Speech.ps1 -AssetRoot D:\VelDoc_assets\assets` with the permanent location. Browser generation requires administrator approval. For a personal development launch where permitted set `$env:CodeAssistant__AllowBrowserInference='true'` before starting the host. Select Qwen 1.5B WASM and Whisper Small.en in the browser. The Phi-specific inference test requires a different bundle.
 
 ## Provision all seven model packages
 

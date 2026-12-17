@@ -195,7 +195,15 @@ function Invoke-Assets($operation) {
                 if ($operation -eq 'Download' -and ($Force -or !$valid)) {
                     Install-Asset $item $file $target $row
                     if ($DryRun -and !$valid) { continue }
-                } elseif (!$valid) { throw "Missing or failed size/SHA256 check" }
+                } elseif (!$valid) {
+                    if (!$exists) { throw "MISSING - expected $target ($($file.size) bytes)" }
+                    $length=(Get-Item -LiteralPath $target).Length
+                    if ($length -ne $file.size) {
+                        throw "SIZE mismatch - expected $($file.size) bytes, found $length bytes at $target"
+                    }
+                    $actual=(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+                    throw "SHA256 mismatch at $target. Expected $($file.sha256), found $actual"
+                }
                 elseif ($operation -eq 'Export') {
                     $out = [IO.Path]::GetFullPath("$Destination/assets/$relative")
                     if (Test-AssetFile $out $file) { $row.Skipped++ }

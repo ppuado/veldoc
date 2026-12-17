@@ -4,29 +4,23 @@
 
 Type or dictate, inspect a Windows working folder, search the source, chat using local models and review Markdown changes. Personal mode uses the current Windows account. Shared hosting uses separate per-SID grants and private state. See [IIS setup and account validation](docs/IIS.md) and the [current checkpoint](PROGRESS.md) for validated features and remaining hardware checks.
 
-## Portable laptop download
+## Download and verify assets from an extracted project
 
-Run `.\scripts\Build-AssetDownloader.ps1` to generate a standalone script in Downloads. Copy only that script to the connected Windows laptop. From PowerShell in Downloads run
-
-~~~powershell
-.\Get-VelDocAssets.ps1
-.\Get-VelDocAssets.ps1 -VerifyOnly
-~~~
-
-If curl cannot connect on a managed laptop, run `.\Get-VelDocAssets.ps1 -TestConnection` to trace HTTPS redirects using the Windows system proxy. This requests headers without saving model files. Retry with `.\Get-VelDocAssets.ps1 -WindowsProxy` to use those settings and the current account for proxy authentication. Include `-Include7B` on both commands if required. Keep the revision after `/resolve/` intact. Large files can redirect to a different hostname. Report the failing host and HTTP status to IT, omitting signed URLs.
-
-The default bundle in `%USERPROFILE%\Downloads\VelDoc_assets\assets` contains Whisper Small.en, Qwen2.5-Coder 1.5B Instruct for the browser, their Transformers.js and WASM runtimes and the project manifest. Append `-Include7B` to both commands for Qwen2.5-Coder 7B Instruct on the server and VS Code. Rerun after interruptions to resume. Valid files are reused. Existing extra files are retained. Use an empty destination for a clean subset. Windows curl.exe and tar.exe must be available. Network policy must allow registry.npmjs.org, huggingface.co and their HTTPS download redirects.
-
-Transfer the entire VelDoc_assets folder. Verify against the matching checkout on the restricted machine from the repository root, replacing the drive path as needed.
+Extract the entire ZIP. Open PowerShell in the folder containing `CodeAssistant.slnx`, `scripts` and `assets`. Run the project script directly.
 
 ~~~powershell
-$models = 'WhisperSmallEn','QwenCoder1_5B'
-# If included, add the CPU model before verification
-# $models += 'QwenCoder7B'
-.\scripts\Test-Assets.ps1 -AssetRoot D:\VelDoc_assets\assets -Model $models
+.\scripts\Get-VelDocAssets.ps1
+.\scripts\Get-VelDocAssets.ps1 -VerifyOnly
 ~~~
 
-Use that inner assets directory as CodeAssistant.AssetRoot or merge its contents into the checkout's assets folder. For native speech run `.\VSCode\Register-Speech.ps1 -AssetRoot D:\VelDoc_assets\assets` with the permanent location. Browser generation requires administrator approval. For a personal development launch where permitted set `$env:CodeAssistant__AllowBrowserInference='true'` before starting the host. Select Qwen 1.5B WASM and Whisper Small.en in the browser. The Phi-specific inference test requires a different bundle.
+Both commands use the project's `assets\` folder. The default selection includes Whisper Small.en, Qwen2.5-Coder 1.5B Instruct for the browser, Transformers.js and WASM runtimes. Add `-Include7B` to both commands for Qwen2.5-Coder 7B Instruct on the server and in VS Code. Rerunning resumes incomplete downloads and reuses valid files. Existing extra files are retained.
+
+- For manual downloads, `.\scripts\Get-VelDocAssets.ps1 -VerifyWhisperOnly` checks just the nine Whisper files. Warnings distinguish missing files, byte counts and SHA-256 mismatches.
+- On managed laptops use `.\scripts\Get-VelDocAssets.ps1 -TestConnection` to trace HTTPS redirects. Retry with `-WindowsProxy` to use Windows proxy settings. Allow registry.npmjs.org, huggingface.co and their approved download hosts. Windows curl.exe and tar.exe are used by default.
+- To choose another project root, pass `-Destination D:\Pilot`. The script appends `assets` automatically.
+- Optional standalone script generation with `.\scripts\Build-AssetDownloader.ps1` writes `.\Get-VelDocAssets.ps1` in the project root. This generated copy uses the assets folder beside it. Regenerate older standalone copies before using them.
+
+Transfer the populated project or merge its entire `assets` folder into the matching target checkout. Run the same verification command from that root. For native speech run `.\VSCode\Register-Speech.ps1` at the final location. For personal development where approved, set `$env:CodeAssistant__AllowBrowserInference='true'` before startup. Choose Qwen 1.5B WASM and Whisper Small.en in the browser. The Phi-specific inference test requires a different bundle.
 
 ## Provision all seven model packages
 

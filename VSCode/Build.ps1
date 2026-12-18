@@ -1,6 +1,8 @@
+param([switch]$NoRestore)
 $ErrorActionPreference = 'Stop'
 $bin = Join-Path $PSScriptRoot 'bin'
-dotnet publish "$PSScriptRoot/Bridge/Bridge.csproj" -c Release -o $bin
+$restoreArgs=@(if($NoRestore){'--no-restore'})
+dotnet publish "$PSScriptRoot/Bridge/Bridge.csproj" -c Release -o $bin @restoreArgs
 if ($LASTEXITCODE) { throw 'Bridge publish failed' }
 $meta = Get-Content -LiteralPath "$PSScriptRoot/package.json" -Raw | ConvertFrom-Json
 $manifest = @"

@@ -1,4 +1,4 @@
-param([switch]$Inference,[ValidateRange(1024,65535)][int]$Port=7143)
+param([switch]$Inference,[ValidateRange(1024,65535)][int]$Port=7143,[string]$Model='Phi4Mini')
 $ErrorActionPreference='Stop'
 $url="https://localhost:$Port"
 $api="$url/api/v1"
@@ -13,7 +13,8 @@ Write-Host "Authenticated site $url returned HTTP $($web.StatusCode). Registered
 Write-Host "Available CPU models: $($cpu.model.id -join ', ')"
 if (!$cpu.Count){Write-Warning 'No server model available. Check the staged assets and restart.'}
 if (!$Inference){return}
-if ('Phi4Mini' -notin $cpu.model.id) {throw 'Stage Phi4Mini before this test.'}
+if ($Model -notin $cpu.model.id) {throw "Stage $Model before this test."}
+$Model=($cpu | Where-Object {$_.model.id -eq $Model}).model.id
 $sample=(Resolve-Path "$PSScriptRoot/../Sample/Inventory").Path
 $auth.WebSession=$cookies
 $auth.Headers=@{'X-CSRF'=$session.csrf}
@@ -25,7 +26,7 @@ $tree=Invoke-RestMethod "$repo/tree" @auth
 $sql=$tree.entries | Where-Object path -eq 'Report.sql'
 if (!$sql.id){throw 'Sample Report.sql missing.'}
 $body=@{text='What quantity does the report return? Answer in digits.';files=@($sql.id);history=@()
-    context=@{instructions='';selection=@{language='Phi4Mini';provider='cpu'}}} | ConvertTo-Json -Depth 6
+    context=@{instructions='';selection=@{language=$Model;provider='cpu'}}} | ConvertTo-Json -Depth 6
 $result=Invoke-RestMethod "$repo/chat" @auth -Method Post -Body $body
 if ($result.answer -notmatch '\b8\b' -or 'Report.sql' -notin $result.sources){throw 'Unexpected result. Check the sample and selected model.'}
-Write-Host 'Phi4Mini CPU returned the expected quantity and citation.'
+Write-Host "$Model CPU returned the expected quantity and citation."

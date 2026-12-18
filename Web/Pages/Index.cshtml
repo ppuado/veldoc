@@ -11,7 +11,7 @@
 <script defer src="/choices.js"></script>
 <script defer src="/site.js" asp-append-version="true"></script>
 <script defer src="/record.js"></script>
-<script defer src="/chats.js"></script>
+<script defer src="/chats.js" asp-append-version="true"></script>
 <script defer src="/context.js"></script>
 </head>
 <body>
@@ -32,6 +32,12 @@
 <code id="checkout"></code>
 <div class="row"><button id="addRoot" hidden="@(!Workspace.CanRegister)">Add folder</button><button id="copyFolder">Copy docs path</button></div>
 </div>
+</details>
+<details>
+<summary>Investigation scope</summary>
+<label><input type="checkbox" id="investigate" autocomplete="off"> Investigate before answering or drafting</label>
+<p>Choose up to five read-only references. The current root remains the target. Try <code>/trace Invoice</code> without a model.</p>
+<div id="references"></div>
 </details>
 <div class="row"><strong>Files</strong><button id="refresh">Refresh</button></div>
 <small id="rootNotice" role="status" hidden>Another change was saved. Refresh to see the latest files.</small>
@@ -74,7 +80,7 @@
 <details class="context"><summary id="contextLabel">Chat instructions</summary>
 <label for="instructions">Apply to every question and draft in this chat, across root folders</label>
 <textarea id="instructions" rows="2" maxlength="1200" placeholder="For example, write for a new maintainer and use British English."></textarea>
-<small>Only the current root supplies files and recent messages to the model. Instructions save with the chat after your first prompt.</small>
+<small>Recent messages follow the current root. Investigation can include selected read-only references. Instructions save with the chat.</small>
 </details>
 <div class="editor" id="composer" data-state="idle">
 <div id="attachments"></div>
@@ -173,7 +179,7 @@
 </div>
 <div class="docFields">
 <label id="templateLabel"><span id="templateCaption">Start from a template</span><select id="template"></select></label>
-<label>Path under docs<input id="path" placeholder="Guides/release-notes.md" maxlength="640" autocomplete="off"></label>
+<label>Save in docs/ · file name<input id="path" placeholder="Enter a Markdown file name" maxlength="640" autocomplete="off"></label>
 </div>
 <small id="templateHelp"><span id="guidance"></span> <a href="/Templates" target="_blank">View templates</a></small>
 <div id="editGrant" hidden>

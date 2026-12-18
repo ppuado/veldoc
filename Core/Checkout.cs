@@ -367,7 +367,7 @@ internal sealed class Checkout : IDisposable
                     if (Path.GetExtension(part).ToLowerInvariant() is not
                         (".cs" or ".csproj" or ".sln" or ".slnx" or ".sql" or ".ps1" or ".md" or
                          ".js" or ".css" or ".cshtml" or ".html" or ".ts" or ".py" or ".xml" or ".json" or
-                         ".config" or ".aspx" or ".psm1" or ".psd1" or ".txt")) continue;
+                           ".config" or ".aspx" or ".psm1" or ".psd1" or ".txt" or ".yml" or ".yaml")) continue;
                     var entry = new Entry(relative, false);
                     if (wanted != null && !wanted.Contains(entry.Id)) continue;
                     using var file = CreateFileW(path, 0x80000000, FileShare.Read, 0, 3, OpenReparse, 0);

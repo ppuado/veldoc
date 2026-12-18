@@ -49,6 +49,9 @@ footer{padding-bottom:10px;max-height:68vh;overflow:auto;flex-shrink:0}
 #file{background:var(--vscode-badge-background);color:var(--vscode-badge-foreground);border-radius:6px;padding:2px 6px;margin-bottom:5px}
 #file button{padding:1px 5px}
 #language,#speech{font-size:12px;padding:4px 0;flex:1}
+input[type=checkbox]{width:auto}
+#references label{display:block}
+#references{max-height:120px;overflow:auto}
 #ask,#cancel,#finish{border-radius:20px}
 #activity.recording{color:var(--vscode-errorForeground)}
 #activity.recording::before{background:currentColor;border:none;animation:none;width:9px;height:9px}
@@ -89,8 +92,9 @@ footer{padding-bottom:10px;max-height:68vh;overflow:auto;flex-shrink:0}
 <small id="folder" class="clip"></small>
 </header>
 <section id="setup">
-<h2>Open a folder</h2>
-<p>Use the folder open in VS Code as your documentation root.</p>
+<h2 id="setupTitle">Open a folder</h2>
+<p id="service"></p>
+<p id="setupMessage" role="status">Choose a trusted local folder in VS Code.</p>
 <button class="primary" id="register" hidden>Register this folder</button>
 <button id="website">Open CodeAssistant in browser</button>
 </section>
@@ -98,12 +102,13 @@ footer{padding-bottom:10px;max-height:68vh;overflow:auto;flex-shrink:0}
 <h2 id="welcome">Document your code</h2>
 <p class="muted" id="intro">Select a source file or open Markdown to edit it.</p>
 <button id="suggest">Describe purpose and usage</button>
+<button id="overview">Draft a repository overview</button>
 <button id="question">Explain the selected code</button>
 </section>
 <section id="turns" hidden></section>
 <section id="draftPane" hidden>
 <h2 id="draftTitle">Draft</h2>
-<label id="fileLabel">Path under docs<input id="name" maxlength="640" placeholder="Guides/Setup.md"></label>
+<label id="fileLabel">Save in docs/ · file name<input id="name" maxlength="640" placeholder="Enter a Markdown file name"></label>
 <div id="latest" hidden><h3>Latest saved version</h3><pre id="saved"></pre></div>
 <label id="draftText">Markdown<textarea id="text" maxlength="65536"></textarea></label>
 <p id="diffNote" hidden>Check the saved and proposed versions in the editor. Only Apply writes to disk.</p>
@@ -121,6 +126,9 @@ footer{padding-bottom:10px;max-height:68vh;overflow:auto;flex-shrink:0}
 <button id="permissions" hidden>Enable reviewed edits</button>
 <details id="options">
 <summary>Context and instructions</summary>
+<label><input type="checkbox" id="investigate"> Investigate before answering or drafting</label>
+<p>Choose up to five read-only references. In Ask, try /trace Invoice without a model.</p>
+<div id="references"></div>
 <div id="contextInfo"></div>
 <div id="templateInfo"></div>
 <label>Chat instructions<textarea id="instructions" rows="3" maxlength="1200" placeholder="Preferences for this chat"></textarea></label>
@@ -130,7 +138,7 @@ footer{padding-bottom:10px;max-height:68vh;overflow:auto;flex-shrink:0}
 <select id="template" aria-label="Documentation template"></select>
 <textarea id="prompt" rows="3" maxlength="8000" aria-label="Prompt" placeholder="What should the document cover?"></textarea>
 <div class="row">
-<select id="mode" aria-label="Action"><option value="document">Document</option><option value="chat">Ask</option></select>
+<select id="mode" aria-label="Action"><option value="document">Document</option><option value="chat" selected>Ask</option></select>
 <span class="grow"></span>
 <button id="mic" hidden aria-label="Dictate with Whisper" title="Dictate locally"><svg><use href="#sound"/></svg></button>
 <button id="finish" class="primary" hidden aria-label="Finish dictation" title="Finish and transcribe"><svg viewBox="0 0 20 20"><path d="M3 10l5 5L17 5"/></svg></button>
@@ -160,6 +168,7 @@ function showTemplate() {
 function refresh(){
     el('setup').hidden=connected
     el('compose').hidden=editing
+    el('status').hidden=!connected
     for(const id of ['language','options','mode'])el(id).hidden=!connected
     el('turns').hidden=!connected||editing||!content?.items.length
     el('empty').hidden=!connected||editing||!!content?.items.length
@@ -201,6 +210,8 @@ function render(data){
         if(item.kind==='turn')line('article',item.text,'question')
         else line('article',item.text)
         if(item.answer)line('article',item.answer)
+        if(item.draftPath && item.repository===data.id)
+            line('button','Edit or review '+item.draftPath,'source').onclick=()=>post('openDraft',{index})
         if(item.repository===data.id)for(const name of item.sources||[]){
             const ref=item.citations?.find(c=>c.path===name)
             line('button',name+(ref?' · '+ref.line+'–'+ref.endLine:''),'source').onclick=()=>post('source',{name,index})
@@ -233,6 +244,7 @@ el('permissions').onclick=()=>post('grant',{outside:active?.outside})
 el('review').onclick=()=>post('review',{name:el('name').value,text:el('text').value})
 el('apply').onclick=()=>post('apply',{id:reviewId})
 el('ask').onclick=()=>post('ask',{text:el('prompt').value,document:el('mode').value==='document',
+    investigate:el('investigate').checked,references:Array.from(el('references').querySelectorAll(':checked'),i=>i.value),
     language:el('language').value,template:el('template').value,instructions:el('instructions').value})
 el('prompt').onkeydown=e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!busy&&!voice)el('ask').click()}
@@ -246,13 +258,31 @@ function suggest(mode,text){
 }
 el('suggest').onclick=()=>suggest('document',active?.markdown?'Improve the document and clarify usage.':'Describe purpose and usage with an example.')
 el('question').onclick=()=>suggest('chat','Explain the selected code and cite the relevant lines.')
+el('overview').onclick=()=>suggest('chat','/overview Explain the purpose, usage and main processes.')
 window.addEventListener('message',({data:m})=>{
     if(m.connected!==undefined){
         connected=m.connected
+        el('setupTitle').textContent=m.register?'Register this folder':'Connect to CodeAssistant'
+        el('service').textContent=m.service||''
         if(m.folder)el('folder').textContent=el('folder').title=m.folder
         el('register').hidden=!m.register
     }
     if(m.models){
+        const box=el('references')
+        const previous=access?.id===m.access.id ? Array.from(box.querySelectorAll(':checked'),i=>i.value) : []
+        box.replaceChildren()
+        for(const repo of m.references||[]){
+            const label=document.createElement('label'), input=document.createElement('input')
+            input.type='checkbox'
+            input.value=repo.id
+            input.checked=previous.includes(repo.id)
+            input.onchange=()=>{
+                if(box.querySelectorAll(':checked').length>5) {input.checked=false;return}
+                if(input.checked) el('investigate').checked=true
+            }
+            label.append(input,' '+repo.name)
+            box.append(label)
+        }
         access=m.access
         const last=el('language').value
         el('language').replaceChildren(...m.models.map(model=>new Option(model.name+' · CPU',model.id)))
@@ -265,7 +295,7 @@ window.addEventListener('message',({data:m})=>{
     if('file' in m){
         const f=m.file
         if(f?.name!==active?.name){
-            el('mode').value=f?'document':'chat'
+            el('mode').value='chat'
             el('template').value=''
         }
         active=f
@@ -299,7 +329,10 @@ window.addEventListener('message',({data:m})=>{
         const right=/^\w/.test(prompt.value.slice(to))?' ':''
         prompt.setRangeText(left+m.transcript+right,from,to,'end')
     }
-    if(m.status!==undefined)el('status').textContent=m.status
+    if(m.status!==undefined) {
+        el('status').textContent=m.status
+        el('setupMessage').textContent=m.status
+    }
     if(m.context)el('contextInfo').textContent=[m.context.system,m.context.root].filter(Boolean).join('\n\n')
     if(m.accepted)el('prompt').value=''
     if(m.suggestion)el('prompt').value=m.suggestion

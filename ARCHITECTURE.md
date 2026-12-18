@@ -1,12 +1,22 @@
 # Architecture and contracts
 
+## Harness target design
+
+Keep an authorised catalogue of individual checkouts under the two grouping directories. Scanning the parent must never grant access. Pin the target repository by ID per conversation and VS Code window. A second window has its own target, evidence, progress, cancellation and pending reviews. Keep protected chats under the target's `.codeassistant/context/chats` and shared models in `assets`.
+
+Follow direct project references and match NuGet package IDs and versions against permitted metadata without running builds or imports. Cite repository, file, lines and version. Flag ambiguous or missing matches. Keep additional roots read-only and verify access on every tool call. Store approved business terminology and manual procedures separately from inferred facts in target-specific `.codeassistant` guidance through a dedicated reviewed workflow.
+
+Use one tool catalogue with validated arguments, bounded results, step and token limits, cancellation and duplicate detection. Allow automatic read-only investigation. Keep tool execution and proposal validation on the server. Separate model generation from orchestration so browser workers and embedded CPU inference can use the same contracts. VS Code uses server CPU. Start with staged ONNX profiles. Only reviewed Markdown under the target docs folder is in scope for document edits.
+
+Start with SQL scripts. A future metadata provider must use the requesting user's database permissions, verify identity delegation where needed and restrict server, database and queries. Never fall back to the host account.
+
 ## Implemented web deployment
 
 The [IIS guide](docs/IIS.md) describes the supported personal and shared Windows modes. The site resolves the authenticated SID to its configured workspace, protected conversations, proposals, model preferences and syntax index. One CPU generation runs at a time. Each account can keep one model loaded until idle expiry. The SQLite cache stores protected parser output keyed by account, root, path and verified content version. Current text is read through the checkout boundary. The browser consumes newline-delimited chat snapshots and uses an authenticated change cursor per root. The VS Code package builds independently.
 
 ## Deployment
 
-One ASP.NET Core process hosts Razor Pages, versioned HTTP endpoints and authenticated long-poll notifications. Kestrel defaults to loopback HTTPS with authenticated personal access. For network use prefer IIS with Windows Authentication, anonymous access disabled and a site-specific user allowlist. Use a dedicated low-privilege app pool identity with explicit NTFS permissions. Browser identity and process identity are distinct. Enforce application grants even when the process can see more. Keep state outside both web root and repository. Explicitly separate authorised static speech assets from private server model storage.
+One ASP.NET Core process hosts Razor Pages, versioned HTTP endpoints and authenticated long-poll notifications. Kestrel defaults to loopback HTTPS with authenticated personal access. For laptop access use [dual Kestrel](docs/Kestrel.md). Optionally use IIS with Windows Authentication, anonymous access disabled and a site-specific user allowlist. Use a dedicated low-privilege app pool identity with explicit NTFS permissions. Browser identity and process identity are distinct. Enforce application grants even when the process can see more. Keep state outside both web root and repository. Explicitly separate authorised static speech assets from private server model storage.
 
 Use Windows identity SID as the stable owner key. Scope workspaces, SQLite records, event subscriptions and reconnect cursors by identity and grants. Protect writes with antiforgery tokens for browser auth, same-origin restrictions and host validation. Do not trust identity headers, client paths, query-string bearer tokens or arbitrary origins. IDE clients use authenticated HTTPS with their own credentials or an approved user-bound pairing flow. Do not store tokens in checked-in settings. Recheck rights before returning stream data.
 

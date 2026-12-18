@@ -1,8 +1,84 @@
 # CodeAssistant · Local repository chat
 
-**Restricted Windows development setup** — Start with [the browser and standalone server](docs/LocalServer.md), then [install and test the VS Code extension](docs/VSCode.md). Both guides include a prebuilt option for machines without NuGet access. Codex is optional.
+## Harness preview
+
+**Upgrading the demo** — Close the old demo window. From its original folder run `.\scripts\Start-Demo.ps1 -Stop` if the demo is still running. Extract the new ZIP into a fresh directory, copy the existing staged assets into its assets directory and run `.\VSCode\Open-Demo.ps1`. When using the source checkout instead, stop the old demo before rebuilding Release.
+
+**For VS Code testing** run `.\VSCode\Open-Demo.ps1` after the Release and VSIX builds below or from the extracted package. It starts a personal server on port 7165 and installs 0.5.0 into a dedicated profile. Orders and Shipping are already registered. Use File → Open Folder to register another checkout from the sidebar. See [the single-repository guide](docs/Harness.md) for everyday use.
+
+In VS Code **Ask**, send `/overview` or choose **Draft a repository overview** and submit the prompt. Pick a single document or an overview with linked guides each time. The extension shows progress while you work. The server indexes approved files, checks static C# and SQL relationships and summarises bounded groups serially. Without a model it returns a static map. Each draft needs its own review and Apply. See [overview limits and reuse](docs/Harness.md#repository-overviews-in-vs-code).
+
+In Ask, try “Create new Markdown file in docs, call it Overview, and give me an overview of this repository.” A named writing request generates a draft directly in chat using the active repository. A bare “Create file docs/Overview.md” opens a blank starter. Saved chat instructions and up to four recent turns from the same root provide bounded context. Follow up with “Make it shorter” to revise the latest generated draft, then select **Edit or review**. Apply is always separate.
+
+[Try the fictional two-repository demo](docs/Harness.md) or use [Kestrel with your own checkout](docs/Kestrel.md). PowerShell 7.4+, Windows x64 and the .NET 10 SDK are required for the source build. Run from the solution root with approved NuGet packages already restored. The independent VS Code bridge needs its own restore.
+
+~~~powershell
+dotnet build CodeAssistant.slnx -c Release --no-restore
+dotnet test CodeAssistant.slnx --no-restore
+.\VSCode\Build.ps1 -NoRestore
+.\scripts\Start-Demo.ps1
+~~~
+
+Open https://localhost:7165/ and select Orders. In **Investigation scope**, check Shipping. Send `/trace Approve` to see C# and SQL excerpts without invoking a model. With Qwen selected try “Document Orders.cs for a new user. Give the exact item name and numeric quantity returned by dbo.ReserveStock.” Review the source and proposed draft. Stop with `.\scripts\Start-Demo.ps1 -Stop`.
+
+For your own work, register each checkout separately. In VS Code use **Context and instructions** to enable investigation. Ask, Document and New Markdown can draw on the active checkout and up to five explicitly selected read-only references. Changing the target resets the reference list. Shared tools find candidate names and calls, compare project metadata, and allow up to two model-requested searches. Partial scans and ambiguous matches need human checks. Use separate chats for unrelated work. Keep approved manual guidance in `.codeassistant/context/root.md`. No live SQL connection or automatic knowledge writes.
+
+The following optional commands use fictional fixtures. The live model and browser tests require staged assets. Export creates a Windows x64 ZIP in bin without weights or personal settings. Supply a fresh -Destination filename for later exports.
+
+~~~powershell
+.\scripts\Test-AssetProxy.ps1
+.\scripts\Get-VelDocAssets.ps1 -Include7B -VerifyOnly
+.\scripts\Measure-Models.ps1 -Model QwenCoder7B -Harness -MaxTokens 96
+.\scripts\Test-Browser.ps1 -Harness
+.\scripts\Test-Browser.ps1 -Overview
+.\scripts\Test-Browser.ps1 -FileActions
+.\VSCode\Test.ps1 -Workflow
+.\VSCode\Test.ps1 -Registration Enabled
+.\VSCode\Test.ps1 -Registration Disabled
+.\VSCode\Open-Demo.ps1 -PrepareOnly
+.\scripts\Export-Harness.ps1
+~~~
+
+Verified locally with 96 passing xUnit tests, offline bundle and proxy policy checks, a live Qwen 7B CPU answer, browser Qwen 1.5B WASM investigation and an extracted ZIP trace. The Chrome overview test generated a named draft, revised it, reopened the saved conversation and verified an editable destination before review. The benchmark observed a 22 s load, 19.55 s to first answer text and 25.26 s generation including planning on this machine. These figures do not predict VM throughput. A broad draft request missed the numeric quantity check. Asking explicitly for the item and numeric quantity passed. The real remote certificate, managed proxy, physical microphones, WebGPU investigation, IIS and restricted VM remain unverified.
+
+**Start here** — [Run Kestrel for VS Code and a laptop](docs/Kestrel.md). Use the existing Qwen download. IIS is optional. See [prebuilt deployment](docs/LocalServer.md) for machines without SDK access.
 
 Type or dictate, inspect a Windows working folder, search the source, chat using local models and review Markdown changes. Personal mode uses the current Windows account. Shared hosting uses separate per-SID grants and private state. See [IIS setup and account validation](docs/IIS.md) and the [current checkpoint](PROGRESS.md) for validated features and remaining hardware checks.
+
+## Select server models
+
+For the locked-down VM, see the [selective staging and benchmark instructions](docs/Harness.md#optional-server-cpu-models-for-vs-code). Optional IDs are `Qwen3_4B`, `Granite41_3B` and `Qwen3_1_7B`. Use one ID or a comma-separated list. The following commands list available profiles, preview a single install, download on the laptop and verify offline.
+
+~~~powershell
+.\scripts\Get-VelDocAssets.ps1 -ListModels
+.\scripts\Get-VelDocAssets.ps1 -Model Qwen3_4B -DryRun
+.\scripts\Get-VelDocAssets.ps1 -Model Qwen3_4B
+.\scripts\Get-VelDocAssets.ps1 -Model Qwen3_4B -VerifyOnly
+~~~
+
+Use PowerShell 7.4 or later. The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. Use the matching server build. Copy each complete model folder including checksums, restart the server and refresh VS Code.
+
+### Local verification of selective staging
+
+~~~powershell
+dotnet test CodeAssistant.slnx --no-restore
+.\scripts\Test-AssetProxy.ps1
+.\scripts\Test-OptionalModels.ps1
+.\scripts\Get-VelDocAssets.ps1 -Include7B -VerifyOnly
+.\scripts\Build-AssetDownloader.ps1 -OutputFile .\bin\Get-VelDocAssets.ps1
+.\scripts\Export-Harness.ps1 -Destination .\bin\Veldoc-Harness-0.5.0-auto-proxy-win-x64.zip
+~~~
+
+102 .NET tests passed. Synthetic files exercised revision checks, selective staging, transfer, reuse and rejection of a corrupted file. Proxy routing tests covered Windows returning no endpoint, an explicit proxy, bypass rules and redirects. The original starter plus 7B verified offline.
+
+The direct HTTPS run on the development machine downloaded Qwen3_4B and verified all seven files. The standalone downloader repeated the offline check. To reproduce the CPU smoke test from the extracted ZIP with staged assets, run the following in its root.
+
+~~~powershell
+.\scripts\Measure-Models.ps1 -Model Qwen3_4B -Harness -MaxTokens 96
+.\scripts\Measure-Models.ps1 -Model Qwen3_4B -Harness -MaxTokens 192
+~~~
+
+The packaged server loaded Qwen3_4B and returned the correct quantity and source in both runs. The 96-token response missed the second repository's dispatch zone. The 192-token run returned it correctly. Live managed-proxy access, the restricted VM, Granite and Qwen3 1.7B inference remain unverified.
 
 ## Download and verify assets from an extracted project
 
@@ -16,13 +92,13 @@ Extract the entire ZIP. Open PowerShell in the folder containing `CodeAssistant.
 Both commands use the project's `assets\` folder. The default selection includes Whisper Small.en, Qwen2.5-Coder 1.5B Instruct for the browser, Transformers.js and WASM runtimes. Add `-Include7B` to both commands for Qwen2.5-Coder 7B Instruct on the server and in VS Code. Rerunning resumes incomplete downloads and reuses valid files. Existing extra files are retained.
 
 - For manual downloads, `.\scripts\Get-VelDocAssets.ps1 -VerifyWhisperOnly` checks just the nine Whisper files. Warnings distinguish missing files, byte counts and SHA-256 mismatches.
-- On managed laptops use `.\scripts\Get-VelDocAssets.ps1 -TestConnection` to trace HTTPS redirects. Retry with `-WindowsProxy` to use Windows proxy settings. Allow registry.npmjs.org, huggingface.co and their approved download hosts. Windows curl.exe and tar.exe are used by default.
-- To choose another project root, pass `-Destination D:\Pilot`. The script appends `assets` automatically.
+- Run `.\scripts\Get-VelDocAssets.ps1 -Model Qwen3_4B -TestConnection` to see `proxy` or `direct` for each hop. Use `-ProxyUri http://proxy.example:8080` only to override Windows. Legacy `-WebProxy` and `-WindowsProxy` switches are accepted for compatibility. Windows tar.exe extracts runtime packages.
+- To choose another project root, pass `-Destination ..\Pilot`. The script appends `assets` automatically.
 - Optional standalone script generation with `.\scripts\Build-AssetDownloader.ps1` writes `.\Get-VelDocAssets.ps1` in the project root. This generated copy uses the assets folder beside it. Regenerate older standalone copies before using them.
 
 Transfer the populated project or merge its entire `assets` folder into the matching target checkout. Run the same verification command from that root. For native speech run `.\VSCode\Register-Speech.ps1` at the final location. For personal development where approved, set `$env:CodeAssistant__AllowBrowserInference='true'` before startup. Choose Qwen 1.5B WASM and Whisper Small.en in the browser. The Phi-specific inference test requires a different bundle.
 
-## Provision all seven model packages
+## Provision all ten model packages
 
 Run this from the repository root in PowerShell 7 on the connected laptop.
 
@@ -30,7 +106,7 @@ Run this from the repository root in PowerShell 7 on the connected laptop.
 .\scripts\Download-Assets.ps1 -All
 ~~~
 
-The script verifies existing files and downloads only missing or invalid content. Add `-WhatIf` to preview. Run `.\scripts\Test-Assets.ps1` offline to check all 53 files. Run `.\scripts\Export-Assets.ps1 -Destination D:\Transfer` to export the verified layout. See [the offline guide](docs/Offline.md) for individual downloads, private configuration, transfer and installation.
+The script verifies existing files and downloads only missing or invalid content. Add `-WhatIf` to preview. Run `.\scripts\Test-Assets.ps1 -All` offline to check the full catalogue. Run `.\scripts\Export-Assets.ps1 -All -Destination ..\Transfer` to export the verified layout. See [the offline guide](docs/Offline.md) for individual downloads, private configuration, transfer and installation.
 
 **Models** shows server CPU, browser WASM, WebGPU and both Whisper choices. Browser language inference requires an explicit `CodeAssistant:AllowBrowserInference` opt-in. A private localhost override is separate from restricted deployment policy. Speech uses WASM independently.
 
@@ -67,7 +143,7 @@ NuGet restore needs the pinned packages or a populated cache. Model staging is a
 
 1. Select a path under **Root folder**. The fictional project ends in `Sample\Inventory`. Try “Which script starts the inventory worker?”
 2. Click the **microphone** and allow access. Speak while the timer and waveform are visible. Click the **checkmark** to finish, or let the 60-second limit finish the recording. The selected Whisper model runs in a browser worker. The **×** or Esc cancels recording or transcription and keeps your original text. Review the transcript at the cursor before sending. Transcription never submits a message.
-3. **Copy** uses the clipboard. The **up arrow** becomes available when there is text to send. Press Enter to send or Shift+Enter to insert a new line. Ctrl+Enter and Cmd+Enter also send. The authenticated local API receives the text, chat instructions, up to two recent turns for the active root and attached IDs. Audio stays in the browser.
+3. **Copy** uses the clipboard. The **up arrow** becomes available when there is text to send. Press Enter to send or Shift+Enter to insert a new line. Ctrl+Enter and Cmd+Enter also send. The authenticated local API receives the text, chat instructions, up to four recent turns for the active root and attached IDs. Audio stays in the browser.
 4. With no attachments the server ranks current file paths, syntax records and contents across the bounded search scope and supplies up to four excerpts. Attach up to six files to select the excerpts yourself. Send uses saved files, while Copy uses attached preview snapshots. The model also sees a partial repository file list. This is a bounded heuristic and can miss relevant code. Web chat shows partial CPU or browser text while generating. Stop cancels the request. Select a file and line range below an answer to verify the supplied excerpt. A changed version requires a fresh question. A source button indicates model input, not proof of the answer.
 5. While waiting for an answer, click the **stop square** in the composer or press Esc. Generation stops between tokens. Native model loading and prompt processing may delay cancellation. The submitted prompt stays in the chat. Only **Apply** can create a Markdown document.
 
@@ -195,7 +271,7 @@ Use the **CodeAssistant** tab in the secondary sidebar of VS Code 1.106 or later
 .\VSCode\Build.ps1
 .\VSCode\Install-Server.ps1
 .\VSCode\Register-Speech.ps1
-code --install-extension .\VSCode\bin\CodeAssistant-0.4.0.vsix --force
+code --install-extension .\VSCode\bin\CodeAssistant-0.5.0.vsix --force
 code --new-window .\Sample\Inventory
 ```
 
@@ -231,6 +307,22 @@ dotnet publish Web -c Release --no-restore -o Web\obj\IIS -v quiet
 - The benchmark runs Phi4Mini and QwenCoder7B CPU on localhost port 7164. It records load, first streamed text, total time, CPU, sampled working set, tokens and simple fixture checks. It runs in a separate process from the main app.
 - The Chrome rehearsal uses port 7151, desktop Chrome, Node with WebSocket support (tested on 21.6), Phi4Mini CPU and QwenCoder1_5B WASM. It covers index reuse, a versioned search result, both streaming paths, citation navigation, a conversation link and a conflicting edit followed by a merged review.
 - The [VS Code workflow](VSCode/README.md) uses port 7163 and Phi4Mini. The [IIS Express test](docs/IIS.md) uses the local IIS Express binding on port 44364. Full IIS and real second-account checks are separate.
+
+### Overview verification for 0.5.0
+
+Run from the solution root in PowerShell 7 with cached packages. The Debug test server uses fictional fixtures on port 7163. Export publishes a separate Release build. Choose a fresh ZIP filename for a repeat export.
+
+~~~powershell
+dotnet restore CodeAssistant.slnx --source "$HOME/.nuget/packages" -p:NuGetAudit=false
+dotnet test CodeAssistant.slnx --no-restore
+.\VSCode\Build.ps1 -NoRestore
+.\VSCode\Test.ps1 -Configuration Debug -Registration Enabled
+.\VSCode\Test.ps1 -Configuration Debug -Registration Disabled
+.\VSCode\Test.ps1 -Configuration Debug -Workflow
+.\scripts\Export-Harness.ps1 -Destination .\bin\Veldoc-Harness-0.5.0-win-x64.zip
+~~~
+
+Local checks passed with 101 xUnit tests. The VS Code checks used isolated profiles, the packaged extension, scripted picker responses, real editor buffers and the local API. The live workflow covered both layouts and cancelling the picker. Registration covered a model-free linked map and applying just one guide. The extracted Windows ZIP returned a static linked draft with a C# to SQL candidate on a separate loopback port without creating docs. The VM, IIS, browser inference and microphones were not exercised in this round.
 
 ## API and limits
 

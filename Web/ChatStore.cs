@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 public record RequestStats(DateTimeOffset Started, long ElapsedMs, TokenUsage? Usage);
-public record ChatItem(string Repository, string Kind, string Text, string? Answer = null, string[]? Sources = null, RequestStats? Stats = null,Citation[]? Citations = null);
+public record ChatItem(string Repository, string Kind, string Text, string? Answer = null, string[]? Sources = null, RequestStats? Stats = null,Citation[]? Citations = null,string? DraftPath = null);
 public record ChatContent(string Title, string Instructions, ChatItem[] Items, int Revision = 0);
 public record SavedChat(Guid Id, DateTimeOffset Saved, ChatContent Content);
 public record ChatSummary(Guid Id, DateTimeOffset Saved, string Title, int Revision, string Home, bool Legacy = false);
@@ -41,6 +41,7 @@ public sealed class ChatStore(Workspace workspace, IDataProtectionProvider prote
         {
             if (item == null || item.Kind is not ("folder" or "turn" or "result") ||
                 item.Text is not { Length: <= 16000 } || item.Answer?.Length > 16000 ||
+                (item.DraftPath!=null && (item.Kind=="folder" || !Workspace.IsDocumentPath(item.DraftPath))) ||
                 item.Sources?.Length > 6 || item.Citations?.Length > 6 ||
                 item.Citations?.Any(c=>c==null || c.Path==null || c.Version?.Length!=64 ||
                     c.Line<1 || c.EndLine<c.Line || c.EndLine>65537 || item.Sources?.Contains(c.Path)!=true)==true || (item.Kind == "turn" && string.IsNullOrWhiteSpace(item.Text)))

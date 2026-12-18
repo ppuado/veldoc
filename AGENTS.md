@@ -1,5 +1,7 @@
 # Instructions for Codex
 
+On harness, follow the harness roadmap. Prefer personal Kestrel and functional documentation. Scope every investigation to one session target and explicitly authorised evidence roots. Follow Windows proxy settings for every laptop asset request and redirect. Use direct HTTPS when Windows specifies no proxy or a bypass. Never retry a failed proxy connection directly.
+
 Read SPECIFICATION.md, ARCHITECTURE.md and ROADMAP.md before implementation. Follow the requested stage. Implement working code and tests, then update README.md with actual commands and mark only verified behaviour complete. Preserve user changes. Keep all fixtures fictional and the product independent of any client.
 
 ## Build and deployment

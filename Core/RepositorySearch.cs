@@ -11,9 +11,28 @@ public record SearchResult(List<Hit> Matches,int Indexed,bool Partial,int Change
 public record Relationship(int Line,string Reference,string Status,string[] Candidates);
 public record ScanResult(int Indexed,int Changed,int Removed,bool Partial);
 
-public sealed class RepositorySearch(Workspace workspace, IndexStorage? storage=null)
+public sealed partial class RepositorySearch(Workspace workspace, IndexStorage? storage=null)
 {
     readonly EvidenceIndex index = new(workspace,storage);
+
+    public Investigation Investigate(string user,string target,string[] references,string question,
+        string[] files,CancellationToken token,Action<string>? progress=null)
+    {
+        if (references.Length>5 || references.Append(target).Distinct().Count()!=references.Length+1)
+            throw new Failure(400);
+        var ids=references.Prepend(target).ToArray();
+        // Resolve every grant before reading the first checkout. No caller-supplied paths.
+        var labels=ids.ToDictionary(id=>id,id=>workspace.Label(user,id));
+        var run=new Investigation(target,labels,token);
+        foreach(var id in ids)
+        {
+            token.ThrowIfCancellationRequested();
+            progress?.Invoke("Inspecting "+labels[id]);
+            run.Add(id,index.Read(user,id,token));
+        }
+        run.Start(question,files);
+        return run;
+    }
 
     internal static IEnumerable<(int Line,string Name)> Symbols(Entry entry,CancellationToken token)
     {
@@ -26,6 +45,15 @@ public sealed class RepositorySearch(Workspace workspace, IndexStorage? storage=
                 {
                     var label = n switch
                     {
+                        AttributeSyntax a when a.Name.ToString() is "Route" or "HttpGet" or "HttpPost"
+                            or "HttpDelete" or "HttpPut" or "HttpPatch" => "endpoint "+a.Name+" "+a.ArgumentList,
+                        InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax map } call
+                            when map.Name.Identifier.Text is "MapGet" or "MapPost" or "MapPut" or "MapDelete"
+                                or "MapPatch" or "MapGroup" => "endpoint "+map.Name.Identifier.Text+" "+
+                                    call.ArgumentList.Arguments.FirstOrDefault()?.Expression,
+                        LiteralExpressionSyntax literal when literal.Kind()==SyntaxKind.StringLiteralExpression
+                            && System.Text.RegularExpressions.Regex.IsMatch(literal.Token.ValueText,
+                                @"\A\w{1,80}\.\w{1,80}\z") => "reference "+literal.Token.ValueText,
                         InvocationExpressionSyntax call => call.Expression switch {
                             IdentifierNameSyntax i => "call " + i.Identifier.Text,
                             MemberAccessExpressionSyntax a => "call " + a.Name.Identifier.Text,
@@ -36,17 +64,31 @@ public sealed class RepositorySearch(Workspace workspace, IndexStorage? storage=
                         PropertyDeclarationSyntax p => "property " + p.Identifier.Text,
                         _ => null
                     };
-                    if (label != null) yield return (n.GetLocation().GetLineSpan().StartLinePosition.Line+1,label);
+                    if (label != null) yield return (n.GetLocation().GetLineSpan().StartLinePosition.Line+1,
+                        label[..Math.Min(label.Length,200)]);
                 }
                 break;
             case ".csproj": case ".slnx":
                 foreach (var item in References(source,token)) yield return item;
                 break;
             case ".sql":
-                var sql = new TSql170Parser(true).Parse(new StringReader(source),out _);
+                var sql = new TSql170Parser(true).Parse(new StringReader(source),out var errors);
+                if(errors.Count>0) yield return (errors[0].Line,"unresolved SQL syntax");
                 if (sql is TSqlScript script)
                     foreach (var statement in script.Batches.SelectMany(b=>b.Statements))
+                    {
                         yield return (statement.StartLine,statement.GetType().Name);
+                        var name=statement switch {
+                            ProcedureStatementBody p=>p.ProcedureReference?.Name,
+                            ViewStatementBody v=>v.SchemaObjectName,
+                            CreateTableStatement t=>t.SchemaObjectName,
+                            FunctionStatementBody f=>f.Name,
+                            _=>null
+                        };
+                        if(name?.BaseIdentifier is {} obj)
+                            yield return (statement.StartLine,"object "+(name.SchemaIdentifier?.Value is string schema
+                                ? schema+"." : "")+obj.Value);
+                    }
                 break;
             case ".ps1": case ".psm1":
                 // Never resolve scripts, create a runspace, import modules or evaluate expressions.

@@ -1,6 +1,8 @@
 const fs=require('fs'),profile=fs.mkdtempSync(require('os').tmpdir()+'/chat-')
 const fileActions=process.argv[2]==='--files'
-const fixture=fileActions?null:process.argv[2]
+const harness=process.argv[2]==='--harness'
+const overview=process.argv[2]==='--overview'
+const fixture=fileActions||harness||overview?null:process.argv[2]
 const child=require('child_process').spawn(process.env.ProgramFiles+'\\Google\\Chrome\\Application\\chrome.exe',
 ['--headless','--disable-background-networking','--disable-sync','--disable-extensions','--no-first-run','--no-default-browser-check','--no-proxy-server','--auth-server-allowlist=localhost','--remote-debugging-port=0','--user-data-dir='+profile,
  ...(fixture?['--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+fixture]:[]),'about:blank'],{stdio:'ignore',windowsHide:true})
@@ -67,6 +69,46 @@ async function run(){
  }
  await go('')
  await wait("el('tree').textContent.includes('First.sql') && !request")
+ if(overview){
+    await choose('Phi4Mini/cpu')
+    await evaluate("selection.generation.maxTokens=96;el('instructions').value='Write for a warehouse operator.'")
+    const ask=async text=>{
+        await evaluate("el('prompt').value="+JSON.stringify(text)+";syncComposer();el('send').click()")
+        await wait('!request',1000)
+        await assertion("chatItems.at(-1).draftPath==='docs/Overview.md' && chatItems.at(-1).answer.length>10 && !el('docs').open")
+    }
+    await ask('Create new Markdown file in docs, call it Overview, and give me an overview of this project or this repository.')
+    await ask('Make it shorter')
+    await assertion("savedChat.revision>=4")
+    const link=await evaluate("'#root='+repo.value+'&chat='+savedChat.id")
+    await call('Page.navigate',{url:'about:blank'})
+    await sleep(300)
+    await go(link)
+    await wait("!request && chatItems.length===2")
+    await assertion("el('instructions').value==='Write for a warehouse operator.' && recentHistory().at(-1).draftPath==='docs/Overview.md'")
+    await evaluate("[...el('conversation').querySelectorAll('button')].filter(b=>b.textContent.startsWith('Edit or review')).at(-1).click()")
+    await assertion("el('docs').open && path.value==='Overview.md' && !path.readOnly && !path.disabled && draft.value===chatItems.at(-1).answer")
+    await evaluate("el('review').click()")
+    await wait('!request')
+    await assertion("!!pending && el('scope').textContent.includes('Overview.md')")
+    if(fs.existsSync(process.env.VELDOC_TEST_ROOT+'/docs/Overview.md'))throw Error('Premature write')
+    console.log('Repository draft, follow-up, saved chat, editable name and review passed')
+    return
+ }
+ if(harness){
+    await evaluate("el('references').querySelector('input').click()")
+    await assertion("el('investigate').checked")
+    await evaluate("el('prompt').value='/trace Stock Reserved';syncComposer();el('send').click()")
+    await wait("!request")
+    await assertion("chatItems.at(-1).answer.includes('Dispatch/Second.sql:1') && chatItems.at(-1).answer.includes('Inventory/First.sql:1')")
+    console.log('Cross-repository trace passed')
+    await choose('QwenCoder1_5B/wasm')
+    await evaluate("selection.generation.maxTokens=48;el('prompt').value='What number does Second.sql return for Reserved?';syncComposer();el('send').click()")
+    await wait('!request',1400)
+    await assertion("chatItems.at(-1).answer.includes('Evidence inspected') && chatItems.at(-1).answer.split('Evidence inspected')[0].includes('27')")
+    console.log('Browser WASM investigation passed')
+    return
+ }
  if(fileActions){
     const ask=async text=>{
         await evaluate("el('prompt').value="+JSON.stringify(text)+";syncComposer();el('send').click()")

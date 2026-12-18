@@ -87,7 +87,7 @@ internal sealed class EvidenceIndex(Workspace workspace, IndexStorage? storage)
                 if ((size+=file.Text!.Length)>12*1024*1024) break;
                 if (result.Count%20==0) report?.Invoke(result.Count,files.Length);
                 var name=Workspace.Hash(scope+file.Id);
-                var hash=Workspace.Hash(scope+file.Version);
+                var hash=Workspace.Hash("symbols-v2:"+scope+file.Version);
                 var purpose=scope+name+hash;
                 Symbol[]? symbols=null;
                 if (old.Remove(name,out var cached) && hash==cached.Version && storage!=null)

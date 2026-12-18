@@ -13,6 +13,9 @@ var publicUrl = builder.Configuration["CodeAssistant:Origin"];
 var origin = Site.ValidateOrigin(publicUrl ?? Site.Origin);
 var remote = !origin.IsLoopback;
 var iis = System.Diagnostics.Process.GetCurrentProcess().ProcessName is "w3wp" or "iisexpress";
+var dual = builder.Configuration.GetValue("CodeAssistant:AlsoListenLocalhost",false);
+if (dual && (!remote || iis || origin.Port == Site.Port))
+    throw new InvalidOperationException("Dual Kestrel requires a network origin on a separate port.");
 var configuredFile = builder.Configuration["CodeAssistant:SettingsFile"];
 if ((remote || iis) && (configuredFile == null || !Path.IsPathFullyQualified(configuredFile)))
     throw new InvalidOperationException("Configure a private absolute SettingsFile for network or IIS hosting.");
@@ -90,7 +93,10 @@ builder.WebHost.ConfigureKestrel(options =>
         store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
         var certificate = store.Certificates.Find(System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint,
             thumbprint,true).OfType<System.Security.Cryptography.X509Certificates.X509Certificate2>().Single();
+        if (!certificate.HasPrivateKey || !certificate.MatchesHostname(origin.Host, allowCommonName:false))
+            throw new InvalidOperationException("The network certificate needs a private key and matching DNS SAN.");
         options.ListenAnyIP(origin.Port, endpoint => endpoint.UseHttps(certificate));
+        if (dual) options.ListenLocalhost(Site.Port, endpoint => endpoint.UseHttps());
     }
 });
 builder.Services.AddAuthentication(NegotiateDefaults.AuthenticationScheme).AddNegotiate();
@@ -162,16 +168,31 @@ public static class Site
     public static string Owner(HttpContext c) => c.User.FindFirst(System.Security.Claims.ClaimTypes.PrimarySid)?.Value
             ?? (OperatingSystem.IsWindows() && c.User.Identity is WindowsIdentity w ? w.User?.Value : null) ?? "";
 
+    public static bool AcceptRequest(HttpContext c, Uri site, Uri? local)
+    {
+        if (local != null)
+        {
+            if (c.Connection.LocalPort == local.Port)
+            {
+                if (c.Connection.RemoteIpAddress is not {} peer || !System.Net.IPAddress.IsLoopback(peer)) return false;
+                site = local;
+            }
+            else if (c.Connection.LocalPort != site.Port) return false;
+        }
+        return c.Request.IsHttps && string.Equals(c.Request.Host.Value,site.Authority,StringComparison.OrdinalIgnoreCase)
+            && (!c.Request.Headers.TryGetValue("Origin", out var origin) || origin.ToString() == site.GetLeftPart(UriPartial.Authority));
+    }
+
     public static void Map(WebApplication app)
     {
         var site = ValidateOrigin(app.Configuration["CodeAssistant:Origin"] ?? Origin);
+        var local = app.Configuration.GetValue("CodeAssistant:AlsoListenLocalhost",false) ? ValidateOrigin(Origin) : null;
         app.Use(async (c, next) =>
         {
             c.Response.Headers.CacheControl = "no-store";
             c.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
             c.Response.Headers.XContentTypeOptions = "nosniff";
-            if (!c.Request.IsHttps || !string.Equals(c.Request.Host.Value,site.Authority,StringComparison.OrdinalIgnoreCase) ||
-                c.Request.Headers.TryGetValue("Origin", out var origin) && origin.ToString() != site.GetLeftPart(UriPartial.Authority))
+            if (!AcceptRequest(c,site,local))
             {
                 c.Response.StatusCode = 403;
                 return;
@@ -212,7 +233,7 @@ public static class Site
         app.MapGet("/speech/{**asset}", (string asset, ModelRegistry models) => models.PublicFile("speech",asset));
         app.MapGet("/browser/{**asset}", (string asset, ModelRegistry models) => models.PublicFile("browser",asset));
         api.MapGet("/workspaces", (Workspace w, HttpContext c, IAntiforgery csrf) =>
-            new { repositories = w.List(Owner(c)), csrf = csrf.GetAndStoreTokens(c).RequestToken });
+            new { repositories = w.List(Owner(c)), w.CanRegister, overview=true, csrf = csrf.GetAndStoreTokens(c).RequestToken });
         api.MapPost("/workspaces", (Workspace w, HttpContext c, RootRegistration input, CancellationToken t) =>
             w.Register(Owner(c),input,t));
         api.MapPost("/workspaces/match", (Workspace w, HttpContext c, string[] folders) =>
@@ -235,8 +256,13 @@ public static class Site
         repos.MapPost("/scans", (RepositorySearch search, Workspace w, HttpContext c, string id) =>
             LiveResponse.Send(c,w,id,(user,publish,t)=>Task.FromResult(search.Scan(user,id,t,
                 (completed,total)=>publish(new {completed,total})))));
-        repos.MapDelete("/index",(RepositorySearch search,HttpContext c,string id,CancellationToken t)=>
-            search.Clear(Owner(c),id,t));
+        repos.MapDelete("/index",(Account account,HttpContext c,string id,CancellationToken t)=>{
+            account.Search.Clear(Owner(c),id,t);
+            account.Chat.ClearSummaries();
+        });
+        repos.MapPost("/overview/stream",(Account account, Workspace w,HttpContext c,string id,OverviewRequest request) =>
+            LiveResponse.Send(c,w,id,(user,publish,t)=>account.Chat.Overview(user,id,request,t,
+                text=>publish(new {partial=text}))));
         repos.MapPost("/chat/stream",(Account account, Workspace w, HttpContext c, string id, Prompt prompt) =>
             LiveResponse.Send(c,w,id,(user,publish,t)=>account.Chat.Ask(user,id,prompt,t,text=>publish(new {partial=text}))));
         repos.MapPost("/search", (RepositorySearch search, HttpContext c, string id, SearchQuery query, CancellationToken t) =>

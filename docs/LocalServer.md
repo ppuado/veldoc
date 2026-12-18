@@ -6,12 +6,12 @@ Open the **repository folder containing CodeAssistant.slnx** in VS Code. Use Ter
 
 ## 1. Prepare before transfer
 
-Git alone omits model weights, the VSIX and published server. Include new source files and scripts in the commit. Keep the transfer directory outside the checkout. On a connected Windows x64 development machine with PowerShell 7 and the .NET 10 SDK, use a fresh transfer folder on an approved drive. Replace D:\Pilot throughout if needed.
+Git alone omits model weights, the VSIX and published server. Include new source files and scripts in the commit. Keep the transfer directory outside the checkout. On a connected Windows x64 development machine with PowerShell 7 and the .NET 10 SDK, use a fresh transfer folder on an approved drive. Replace ..\Pilot throughout if needed.
 
 ~~~powershell
 $models = 'Phi4Mini','WhisperBaseEn','WhisperSmallEn'
 .\scripts\Download-Assets.ps1 -Model $models
-.\scripts\Export-Assets.ps1 -Model $models -Destination D:\Pilot
+.\scripts\Export-Assets.ps1 -Model $models -Destination ..\Pilot
 ~~~
 
 This is the minimum for both speech choices and the CPU test below. To match all seven staged models, substitute `-All` for `-Model $models` in both commands and in verification below. See [asset preparation](Offline.md) and the [pinned manifest](../assets/manifests/models.json) for revisions, licences and checksums.
@@ -20,9 +20,9 @@ This is the minimum for both speech choices and the CPU test below. To match all
 
 ~~~powershell
 dotnet restore CodeAssistant.slnx
-dotnet publish Web -c Release --no-restore -o D:\Pilot\Server
+dotnet publish Web -c Release --no-restore -o ..\Pilot\Server
 .\VSCode\Build.ps1
-Copy-Item .\VSCode\bin\CodeAssistant-0.4.0.vsix D:\Pilot\
+Copy-Item .\VSCode\bin\CodeAssistant-0.5.0.vsix ..\Pilot\
 ~~~
 
 Transfer the folder through the approved channel. The published app needs the x64 ASP.NET Core 10 runtime. The SDK includes it. A prebuilt deployment avoids package restore. If policy blocks executables, scripts or certificate trust, request approval through your administrator.
@@ -35,7 +35,7 @@ Check out the same revision. Use PowerShell 7. Confirm the runtime list includes
 dotnet --list-runtimes
 dotnet dev-certs https --trust
 dotnet dev-certs https --check --trust
-Get-ChildItem D:\Pilot\assets -Force | Copy-Item -Destination .\assets -Recurse -Force
+Get-ChildItem ..\Pilot\assets -Force | Copy-Item -Destination .\assets -Recurse -Force
 .\scripts\Test-Assets.ps1 -Model Phi4Mini,WhisperBaseEn,WhisperSmallEn
 .\Setup.ps1
 ~~~
@@ -62,7 +62,7 @@ Leave that terminal open. The host can be quiet. Use a second terminal for the c
 For a local build, restore as above and run `.\VSCode\Install-Server.ps1`. Despite its location this script installs the web app independently of VS Code. For the prebuilt transfer use the following instead.
 
 ~~~powershell
-.\VSCode\Install-Server.ps1 -Published D:\Pilot\Server
+.\VSCode\Install-Server.ps1 -Published ..\Pilot\Server
 ~~~
 
 Then start it. Repeat only the start command after signing in again.

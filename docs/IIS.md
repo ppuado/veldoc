@@ -26,7 +26,7 @@ The test requires 64-bit IIS Express, its ASP.NET Core V2 module, and its truste
     {
       "Id": "0123456789abcdef0123456789abcdef",
       "Name": "Inventory",
-      "Root": "D:\\Work\\Inventory",
+      "Root": "<absolute path to Inventory>",
       "CreateDocs": true,
       "UpdateDocs": false
     }

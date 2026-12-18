@@ -316,6 +316,93 @@
     ]
   },
   {
+    "id": "Qwen3_4B",
+    "name": "Qwen3 4B Instruct 2507",
+    "description": "Non-thinking instruction model for repository documentation",
+    "purpose": "server",
+    "family": "Qwen3",
+    "directory": "models/server/qwen3-4b-instruct-2507",
+    "providers": [
+      "cpu"
+    ],
+    "format": "INT4",
+    "context": 8192,
+    "license": "Apache-2.0 base (retain conversion notices)",
+    "template": "ChatML",
+    "dependencies": [],
+    "revision": "97d8690faf0cad28279dd10334a67c79f673a57f",
+    "source": "https://huggingface.co/robinsmits/qwen3-4b-instruct-2507-onnx-int4/resolve/97d8690faf0cad28279dd10334a67c79f673a57f",
+    "optional": true,
+    "estimatedBytes": 2570000000,
+    "requiredFiles": [
+      "genai_config.json",
+      "model.onnx",
+      "model.onnx.data",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "chat_template.jinja"
+    ],
+    "files": []
+  },
+  {
+    "id": "Granite41_3B",
+    "name": "Granite 4.1 3B",
+    "description": "Functional summaries and structured tool requests",
+    "purpose": "server",
+    "family": "Granite",
+    "directory": "models/server/granite-4.1-3b",
+    "providers": [
+      "cpu"
+    ],
+    "format": "INT4",
+    "context": 8192,
+    "license": "Apache-2.0 base (retain conversion notices)",
+    "template": "Granite 4.1",
+    "dependencies": [],
+    "revision": "960bf053f3a36171a55c65ee1a2914af503bc7c8",
+    "source": "https://huggingface.co/MiCkSoftware/Granite-4.1-3b-Onnx-q4/resolve/960bf053f3a36171a55c65ee1a2914af503bc7c8",
+    "optional": true,
+    "estimatedBytes": 2170000000,
+    "requiredFiles": [
+      "genai_config.json",
+      "model.onnx",
+      "model.onnx.data",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "chat_template.jinja"
+    ],
+    "files": []
+  },
+  {
+    "id": "Qwen3_1_7B",
+    "name": "Qwen3 1.7B",
+    "description": "Short CPU responses with thinking disabled",
+    "purpose": "server",
+    "family": "Qwen3",
+    "directory": "models/server/qwen3-1.7b",
+    "providers": [
+      "cpu"
+    ],
+    "format": "INT4",
+    "context": 8192,
+    "license": "Apache-2.0 base (retain conversion notices)",
+    "template": "Qwen3 non-thinking",
+    "dependencies": [],
+    "revision": "efc1eb586f83050e1177dcd2fe20b1bca9206960",
+    "source": "https://huggingface.co/dhirajzawar/Qwen3-1.7B-genai-int4/resolve/efc1eb586f83050e1177dcd2fe20b1bca9206960",
+    "optional": true,
+    "estimatedBytes": 2350000000,
+    "requiredFiles": [
+      "genai_config.json",
+      "model.onnx",
+      "model.onnx.data",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "chat_template.jinja"
+    ],
+    "files": []
+  },
+  {
     "id": "QwenCoder1_5B",
     "name": "Qwen2.5 Coder 1.5B",
     "description": "Code analysis and documentation",

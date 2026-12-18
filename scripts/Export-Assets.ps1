@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Destination,[switch]$All,[string[]]$Model,[string]$AssetRoot=$env:CodeAssistant__AssetRoot)
+param([Parameter(Mandatory)][string]$Destination,[switch]$All,[ValidateNotNullOrEmpty()][string[]]$Model,[string]$AssetRoot=$env:CodeAssistant__AssetRoot)
 . "$PSScriptRoot/Assets.ps1"
 Invoke-Assets Export
 New-Item -ItemType Directory -Force -Path "$Destination/assets/manifests" | Out-Null

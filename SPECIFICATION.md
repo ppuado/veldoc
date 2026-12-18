@@ -2,7 +2,7 @@
 
 ## Current scope
 
-The [web-first roadmap](ROADMAP.md) supersedes conflicting original requirements below. Prioritise browser dictation, selectable models, authenticated server folders, local search and reviewed Markdown creation and updates. Store protected chat history in the first selected root’s chats directory and keep it out of source retrieval. The server owns all file access. Browser inference requires explicit administrator enablement. See [the current checkpoint](PROGRESS.md) for remaining validation.
+Prioritise functional and usage documentation in VS Code and the browser. Follow the [harness roadmap](ROADMAP.md). Each session has one target checkout for Markdown and protected chat history. Other approved repositories supply read-only evidence. Preserve linked source drafts, templates, explicit submission, independent dictation and reviewed Apply. Browser inference requires explicit enablement.
 
 ## Principal workflow
 

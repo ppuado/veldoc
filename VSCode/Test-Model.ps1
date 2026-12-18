@@ -1,3 +1,4 @@
+param([string]$Model='Phi4Mini')
 $ErrorActionPreference = 'Stop'
 $bridge = Join-Path $PSScriptRoot 'bin/Bridge.dll'
 $sample = (Resolve-Path (Join-Path $PSScriptRoot '../Sample/Inventory')).Path
@@ -14,7 +15,7 @@ $tree = Invoke-AssistantBridge "$base/tree"
 $sql = $tree.entries | Where-Object path -eq 'Report.sql'
 $doc = $tree.entries | Where-Object path -eq 'docs/overview.md'
 if (!$sql.id -or !$doc.id) { throw 'Missing Inventory files' }
-$context = @{instructions='';selection=@{language='Phi4Mini';provider='cpu'}}
+$context = @{instructions='';selection=@{language=$Model;provider='cpu'}}
 $reply = Invoke-AssistantBridge "$base/chat" @{text='What quantity does the report return? Answer in digits.';files=@($sql.id);history=@();context=$context}
 if ($reply.answer -notmatch '\b8\b' -or $reply.sources -notcontains 'Report.sql') { throw 'Unexpected SQL answer or source' }
 Write-Host 'The local model returned the expected quantity and source.'

@@ -24,6 +24,53 @@ public sealed class FileRequestTests : IDisposable
     static void Denied(int status,Action call)=>Assert.Equal(status,Assert.Throws<Failure>(call).Status);
 
     [Theory]
+    [InlineData("Create new Markdown file in docs, call it Overview, and give me an overview of this project or this repository.")]
+    [InlineData(@"Okay, let's try this again. I want this under the docs folder, call it Overview\.md and populate it with an interrogation of what's in this repository.")]
+    [InlineData("Create a Markdown file called Overview.md under docs and write a summary of the repository.")]
+    [InlineData("Create docs/Overview.md and give me an overview of the project")]
+    [InlineData("Write Overview.md with an overview of the repository")]
+    public async Task NamedBriefUsesRepositoryEvenWithActiveFile(string question)
+    {
+        var result=await chat.Ask(User,"a",new(question,[new Entry("Report.sql",false).Id],[]),default);
+        Assert.True(result.SingleDraft,result.Answer);
+        Assert.Equal("docs/Overview.md",result.NewPath);
+        Assert.Null(result.SourceId);
+        Assert.Null(result.ActionReview);
+        Assert.Contains("Report.sql",chat.RepositoryBrief(User,"a",default));
+        Assert.Empty(Directory.GetFiles(Path.Combine(root,"docs")));
+    }
+
+    [Fact]
+    public async Task ExplicitBlankFileAfterFolderStillOpensStarter()
+    {
+        var previous=new Turn("Create folder docs/Guides","Reviewed","a");
+        var reply=await chat.Ask(User,"a",new("Create file docs/Guides/Sample.md",[],[previous]),default);
+        Assert.False(reply.SingleDraft);
+        Assert.Equal("docs/Guides/Sample.md",reply.NewPath);
+    }
+
+    [Fact]
+    public async Task ScopedDraftCanBeNamedThenRevisedBeforeReview()
+    {
+        var first=new Turn("Create a Markdown overview","Choose a name","a");
+        var plan=await chat.Ask(User,"a",new("Call it Overview",[],[first]),default);
+        Assert.True(plan.SingleDraft);
+        Assert.Equal("docs/Overview.md",plan.NewPath);
+        var draft=new Turn("Call it Overview","# Draft","a",plan.NewPath);
+        var revise=await chat.Ask(User,"a",new("Make it shorter",[],[first,draft]),default);
+        Assert.True(revise.ReviseDraft);
+        Assert.Equal(plan.NewPath,revise.NewPath);
+        var other=await chat.Ask(User,"c",new("Call it Overview",[],[first,draft]),default);
+        Assert.False(other.SingleDraft);
+        File.WriteAllText(Path.Combine(root,"docs","Overview.md"),"# User file");
+        Assert.Null((await Ask("Create docs/Overview.md and summarise the project")).NewPath);
+        Assert.Null((await Ask("Create docs/Overview.md and summarise the project","b")).NewPath);
+        Assert.Null((await Ask("Create docs/../Outside.md and summarise the project")).NewPath);
+        Assert.Null((await Ask("Create file in docs, call it Test.ps1 and populate it")).NewPath);
+        Assert.Equal("# User file",File.ReadAllText(Path.Combine(root,"docs","Overview.md")));
+    }
+
+    [Theory]
     [InlineData("Create a folder for me under the Docs folder called Guides.")]
     [InlineData("Could you please make a new directory named Guides in docs?")]
     [InlineData(@"Create folder docs\Guides")]

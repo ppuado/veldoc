@@ -1,5 +1,7 @@
 # CodeAssistant in VS Code
 
+For an isolated demo use `.\VSCode\Open-Demo.ps1` from the extracted harness folder. See [the demo and registration guide](../docs/Harness.md). The sidebar defaults to Ask. A request such as “Create docs/Overview.md and give me an overview of this project” drafts in the conversation. Select **Edit or review** when ready.
+
 Open a trusted local Windows folder. Select **CodeAssistant** in the secondary sidebar on the right, or use the CodeAssistant icon above a file editor. If the sidebar is hidden, use **View → Appearance → Secondary Side Bar**. A customised VS Code layout can place it on the other side. VS Code 1.106 introduced [secondary sidebar contributions](https://code.visualstudio.com/updates/v1_106#_view-containers-in-secondary-side-bar).
 
 ## Use the sidebar
@@ -46,7 +48,7 @@ dotnet dev-certs https --trust
 .\VSCode\Build.ps1
 .\VSCode\Install-Server.ps1
 .\VSCode\Register-Speech.ps1
-code --install-extension .\VSCode\bin\CodeAssistant-0.4.0.vsix --force
+code --install-extension .\VSCode\bin\CodeAssistant-0.5.0.vsix --force
 code --new-window .\Sample\Inventory
 ```
 

@@ -2,15 +2,15 @@
 
 ## Provision on the laptop
 
-From the repository root on a connected Windows x64 laptop, run the following in PowerShell 7 with the Windows curl.exe and tar.exe tools. The first command alone provisions all models and dependencies. No build, application startup or normal web request downloads external assets.
+For one or more VM models follow [selective staging](Harness.md#optional-server-cpu-models-for-vs-code). Use `-Model Qwen3_4B,Granite41_3B,Qwen3_1_7B` for all three optional profiles. The commands below explicitly select the entire catalogue. Use PowerShell 7.4 or later and tar.exe. The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. No application startup or normal web request downloads external assets.
 
 ~~~powershell
 .\scripts\Download-Assets.ps1 -All
-.\scripts\Test-Assets.ps1
-.\scripts\Export-Assets.ps1 -Destination D:\Transfer
+.\scripts\Test-Assets.ps1 -All
+.\scripts\Export-Assets.ps1 -All -Destination ..\Transfer
 ~~~
 
-Allow at least 24 GiB of free disk space for all groups and additional space on the transfer drive. The pinned installation contains 61 files totalling 19,776,608,782 bytes. Qwen shares Q4 weights between browser providers. Phi uses distinct WASM and WebGPU packages. Your local installation uses `assets\models` and `assets\runtimes`. Keep `assets\manifests\models.json` in source control. Only the manifest belongs in Git.
+Allow at least 30 GiB of free disk space for all groups and additional space on the transfer drive. The original seven packages plus runtimes occupy about 19.8 GB. The three optional server packages add about 7.1 GB. Qwen shares Q4 weights between browser providers. Phi uses distinct WASM and WebGPU packages. Your local installation uses `assets\models` and `assets\runtimes`. Keep `assets\manifests\models.json` in source control. Only the manifest belongs in Git.
 
 Optional commands for planning and selective installs follow.
 
@@ -25,12 +25,14 @@ Optional commands for planning and selective installs follow.
 .\scripts\Download-Models.ps1 -Model QwenCoder7B
 .\scripts\Download-Models.ps1 -Model QwenCoder1_5B
 .\scripts\Test-Assets.ps1 -Model WhisperBaseEn,WhisperSmallEn
-.\scripts\Export-Assets.ps1 -Model WhisperBaseEn,WhisperSmallEn -Destination D:\Transfer
+.\scripts\Export-Assets.ps1 -Model WhisperBaseEn,WhisperSmallEn -Destination ..\Transfer
 ~~~
 
-By default Test and Export check all seven model packages and runtimes. For a subset use `-Model` with the same IDs for download, verification and export. Runtime dependencies follow each selection. Use `-AssetRoot` or `CodeAssistant__AssetRoot` for a different directory. Provisioning checks existing files, including compatible profile downloads under `%LOCALAPPDATA%\CodeAssistant\assets` and hash-identical assets in other model directories. It can hard-link verified large profile weights on the same volume to avoid duplicate storage. Treat these files as immutable. Export creates independent copies.
+Without arguments, Test and Export retain the original seven models and runtimes. Use -All to include the optional profiles. For a subset use `-Model` with the same IDs for download, verification and export. Runtime dependencies follow each selection. Use `-AssetRoot` or `CodeAssistant__AssetRoot` for a different directory. Provisioning checks existing files, including compatible profile downloads under `%LOCALAPPDATA%\CodeAssistant\assets` and hash-identical assets in other model directories. It can hard-link verified large profile weights on the same volume to avoid duplicate storage. Treat these files as immutable. Export creates independent copies.
 
-The [manifest](../assets/manifests/models.json) pins each model URL prefix, revision, required file names, lengths and SHA256 digests. JavaScript packages use SHA512-checked registry archives and SHA256 checks on unpacked files. `-DryRun` or `-WhatIf` inspects without changing files. `-Force` requests replacement downloads at the pinned revision. Press Ctrl+C to interrupt and rerun to resume partial downloads. Incomplete files stay separate until verified. If the origin cannot resume a transfer the script retries it from the beginning. A failed check or download reports the component and exits with an error. Valid, missing and invalid counts describe the initial state. Installed and transferred bytes describe the result. Retain upstream licences and notices.
+The [catalogue](../assets/manifests/models.json) pins the origin, full commit and required names. For the three optional profiles the first download resolves the immutable Hugging Face tree using the same automatic Windows routing as the files. The downloader checks LFS lengths and SHA256 digests, verifies small Git objects against their blob IDs, and saves SHA256 digests in a revision-specific `checksums.json` inside each model directory. The server only accepts the embedded file list and revision. Treat the receipt and staged files as trusted deployment inputs. Keep the server's asset directory read-only to other users. If the receipt is damaged, stage again to a new destination, or use `-DownloadOnly` on the laptop to refresh the entire selected package. No metadata lookup occurs during offline verification or startup.
+
+The original groups have SHA256 digests and lengths embedded in the catalogue. JavaScript packages use SHA512-checked registry archives and SHA256 checks on unpacked files. `-DryRun` or `-WhatIf` inspects without changing files. `-Force` requests replacement downloads at the pinned revision. Press Ctrl+C to interrupt and rerun to resume partial downloads. Incomplete files stay separate until verified. If the origin cannot resume a transfer the script retries it from the beginning. A failed check or download reports the component and exits with an error. Valid, missing and invalid counts describe the initial state. Installed and transferred bytes describe the result. Retain upstream licences and notices.
 
 | Group | Runtime and format | Evidence |
 | --- | --- | --- |
@@ -49,7 +51,7 @@ Whisper conversions identify Apache 2.0, upstream Whisper MIT. Qwen2.5 Coder 7B 
 Transfer the reviewed source including scripts and the manifest through approved channels, or check out the same revision on the server. Keep all private workspaces, settings, chats and model files out of the source transfer. Place exported assets in a private directory outside any web root. Use the same variables in the environment that starts Web, including Visual Studio when launching from there. From the source directory run
 
 ```powershell
-$env:CodeAssistant__AssetRoot = 'D:\AssistantPrivate\assets'
+$env:CodeAssistant__AssetRoot = (Resolve-Path .\assets).Path
 .\scripts\Test-Assets.ps1 -Model WhisperBaseEn,Phi4Mini
 dotnet restore CodeAssistant.slnx
 dotnet build CodeAssistant.slnx --no-restore
@@ -65,7 +67,7 @@ Local Kestrel uses a trusted development certificate and https://localhost:7143/
 
 See [IIS hosting and account validation](IIS.md) for the current configuration. Each authorised Windows SID has its own grant file. This release has no multi-user grant editor. Deploy at the site root. Reserve a private settings directory outside the site, with Modify permission for the host identity. Create settings.json there from [the template](../config/settings.example.json). Obtain the intended user's SID by running `[Security.Principal.WindowsIdentity]::GetCurrent().User.Value` as that user. For each approved repository add an object with a unique `Id` from `[guid]::NewGuid().ToString('N')`, display `Name`, absolute `Root` and boolean `CreateDocs` and `UpdateDocs`. Updates require both grants. Choose only directories that the application identity may read. Allow writes to their chats subdirectories and, when needed, docs. A missing chats or docs folder requires permission to create it. Protect the data protection key ring, settings and backups. Retain the same account, keys and registration IDs to reopen saved conversations.
 
-1. Install IIS Windows Authentication and the approved .NET 10 Hosting Bundle. Publish from source with `dotnet publish Web -c Release -o D:\Sites\Assistant`. Keep the generated web.config. Use an x64 application pool with No Managed Code, a dedicated low-privilege identity, Load User Profile enabled and a single worker process.
+1. Install IIS Windows Authentication and the approved .NET 10 Hosting Bundle. Publish from source with `dotnet publish Web -c Release -o ..\PublishedSite`. Keep the generated web.config. Use an x64 application pool with No Managed Code, a dedicated low-privilege identity, Load User Profile enabled and a single worker process.
 2. Copy [the production example](../config/appsettings.Production.example.json) to appsettings.Production.json in the published site. Replace all examples with the actual DNS name, private settings and asset locations. Keep AllowedHosts, Origin and the IIS binding consistent. Only HTTPS origins without a path are accepted. Keep private files outside the publish directory. Grant read access to the asset directory.
 3. Bind IIS to HTTPS with a certificate trusted by the laptop. Disable anonymous authentication, enable Windows Authentication and restrict Windows access to the intended user. Prefer the standard in-process hosting model. Require SSL. Use the site directly without another proxy. Restart the pool after configuration changes. See [Microsoft's IIS hosting guide](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/iis/) and [Windows Authentication guidance](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/windowsauth).
 4. For standalone network Kestrel, use the same private configuration and set `CodeAssistant__CertificateThumbprint` to a valid server certificate with an accessible private key in LocalMachine\My. Set Origin to the exact DNS URL including any nonstandard port. Run `dotnet Web.dll` in the published directory without a localhost launch profile. Limit firewall access to approved clients. Network Kestrel and IIS still require validation on the deployment host.

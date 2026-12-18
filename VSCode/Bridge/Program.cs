@@ -18,7 +18,7 @@ try
     var request = JsonNode.Parse(await Console.In.ReadToEndAsync())!.AsObject();
     var path = request["path"]!.GetValue<string>();
     var method = request["method"]!.GetValue<string>();
-    if (!Regex.IsMatch(path, @"\A(workspaces(/match)?|models|dictation/(start|wait)|chats(/[a-f0-9-]+)?|repos/[a-f0-9]{32}/(tree|context|chat(/stream)?|files/[A-F0-9]{64}|markdown/[A-F0-9]{64}|documentation(/[A-F0-9]{64})?|proposals(/[a-f0-9-]+(/apply)?)?))\z")
+    if (!Regex.IsMatch(path, @"\A(workspaces(/match)?|models|dictation/(start|wait)|chats(/[a-f0-9-]+)?|repos/[a-f0-9]{32}/(tree|context|chat(/stream)?|overview/stream|files/[A-F0-9]{64}|markdown/[A-F0-9]{64}|documentation(/[A-F0-9]{64})?|proposals(/[a-f0-9-]+(/apply)?)?))\z")
         || method is not ("POST" or "GET" or "PUT" or "DELETE")) return 2;
     using var message = new HttpRequestMessage(new HttpMethod(method),path);
     if (method != "GET")

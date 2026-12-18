@@ -102,7 +102,7 @@ class Session {
     publish() {
         this.send({content:this.content,id:this.access.id,handoff:this.handoff})
     }
-    async sync(force=false) {
+    async sync(force=false,registered=false) {
         if (this.closed || this.busy || this.draft) return
         if (this.voice) {
             this.syncAfterVoice=true
@@ -112,30 +112,51 @@ class Session {
             return
         }
         const epoch=++this.epoch
+        let matched=false
         try {
             const editor=ui.activeTextEditor
             if (editor?.document.uri.scheme===scheme && this.access && !force) return
             const root=activeRoot(editor)
             const changed=this.root?.uri.toString()!==root.uri.toString()
+            if (!changed && !force && this.awaitingRegistration && !this.access) return
             if (changed || force || !this.access) {
+                this.awaitingRegistration=false
                 this.access=null
                 this.root=root
                 this.file=null
                 if(changed){ this.detached=null;this.voice?.abort() }
-                this.send({folder:root.uri.fsPath,connected:false,status:'Connecting to CodeAssistant…'})
-                const access=await connect(root)
-                const [tree,models]=await Promise.all([api('repos/'+access.id+'/tree'),api('models')])
+                this.send({folder:root.uri.fsPath,connected:false,service:origin,status:registered?'Registered. Loading the repository…':'Connecting to CodeAssistant…'})
+                let access
+                try {access=await connect(root)}
+                catch(error) {
+                    if(error.status!==404) throw error
+                    const catalogue=await api('workspaces')
+                    if(this.closed || epoch!==this.epoch) return
+                    // Older personal servers omit this field and still enforce grants on POST.
+                    const allowed=catalogue.canRegister!==false
+                    this.awaitingRegistration=true
+                    this.send({connected:false,register:allowed,service:origin,
+                        status:allowed?'This folder is not registered. Confirm registration to start a chat here.':
+                        'This server disables folder registration. Open an authorised folder or register this checkout on the server, restart it and select Refresh.'})
+                    return
+                }
+                matched=true
+                const [tree,models,catalogue]=await Promise.all([api('repos/'+access.id+'/tree'),api('models'),api('workspaces')])
                 if (this.closed || epoch!==this.epoch) return
                 this.access=access
+                this.hasOverview=catalogue.overview===true
                 this.tree=tree
                 this.thread=this.threads.get(access.id) || fresh()
                 this.threads.set(access.id,this.thread)
                 this.languages=models.models.filter(m=>m.model.purpose==='server' && m.installed && m.enabled)
                     .map(m=>({id:m.model.id,name:m.model.name}))
                 this.send({folder:root.uri.fsPath,connected:true,access,models:this.languages,
+                    references:catalogue.repositories.filter(r=>r.id!==access.id).map(({id,name})=>({id,name})),
                     language:models.defaults.language,templates:tree.templates.map(t=>({id:t.id,name:t.displayName,
                         extensions:t.extensions,sourceDefault:t.sourceDefault,guidance:[t.instructions,t.context,t.text].filter(Boolean).join('\n\n')})),
-                    status:this.languages.length?'':'No installed server model. Check Models in the browser.'})
+                    status:[registered?'Registered '+root.name+'. Ready for chat.':'',
+                        this.hasOverview?'':'Update and restart the Veldoc server to enable repository overviews.',
+                        this.languages.length?'':'No installed server model. Try /trace or check Models in the browser.'].filter(Boolean).join(' ')})
                 this.publish()
             }
             const file=currentFile(root,editor)
@@ -147,8 +168,7 @@ class Session {
         } catch(error) {
             if (epoch!==this.epoch) return
             this.access=this.file=null
-            this.send({connected:false,register:error.status===404,status:error.status===404?
-                'Open folder has no CodeAssistant grant. Register this exact path or contact your administrator.':error.message})
+            this.send({connected:false,service:origin,status:(matched||registered?'Registered, but the repository could not load. ':'')+error.message})
         }
     }
     async authorize(outside) {
@@ -157,9 +177,23 @@ class Session {
         const label=outside?'Enable existing Markdown updates':'Register and enable docs'
         const message='Allow CodeAssistant to read '+root.uri.fsPath+', save protected chats, create folders and create, update, move or send Markdown to recoverable trash under docs'+
             (outside?', and update existing Markdown elsewhere in this folder?':'?')+' Every document write requires review and Apply.'
-        if (await ui.showWarningMessage(message,{modal:true},label)!==label) return
-        await api('workspaces','POST',{path:root.uri.fsPath,createDocs:true,updateDocs:true,updateOtherMarkdown:outside})
-        this.refresh=true
+        if (await this.view.showWarningMessage(message,{modal:true},label)!==label) {
+            this.send({status:'Registration cancelled. No permissions changed.'})
+            return false
+        }
+        if (activeRoot().uri.toString()!==root.uri.toString()) throw new Error('Folder changed. Refresh before registering.')
+        this.send({status:'Registering '+root.name+'…'})
+        try {
+            await api('workspaces','POST',{path:root.uri.fsPath,createDocs:true,updateDocs:true,updateOtherMarkdown:outside})
+        } catch(error) {
+            const reason={
+                400:'Choose a local folder without links, restricted names or inaccessible directories.',
+                403:'This server denied registration. Check your Windows account and whether this server allows new folders.',
+                409:'The server settings changed or could not be saved. Restart the server and refresh the sidebar.'
+            }[error.status] || error.message
+            throw new Error('Registration failed on '+origin+'. '+reason)
+        }
+        return true
     }
     async save() {
         const saved=await api(this.saved?'chats/'+this.saved.id:'chats',this.saved?'PUT':'POST',this.content)
@@ -213,13 +247,42 @@ class Session {
         const name=existing?.path || target?.destination?.slice(5) || chosen?.file || ''
         this.send({draft:{name,text:result.text,locked:!!existing},status:'Draft ready. Review before applying.'})
     }
+    async overview(turn,reply,context,started) {
+        const choice=await this.view.showQuickPick([
+            {label:'One self-contained document',description:reply.newPath,layout:'single'},
+            {label:'Overview with linked guides',description:'Review each file separately',layout:'linked'}
+        ],{title:'How should this repository be documented?',placeHolder:this.root.name+' · Escape to cancel'})
+        if (!choice) {
+            turn.answer='Overview cancelled. No draft created.'
+            return
+        }
+        if (activeRoot().uri.toString()!==this.root.uri.toString()) throw new Error('Folder changed. Refresh first.')
+        const {signal}=this.abort
+        const result=await api(this.base+'overview/stream','POST',{
+            destination:reply.newPath,layout:choice.layout,
+            instructions:turn.text.split('\nSelected lines ')[0],context
+        },signal,partial=>this.send({partial}))
+        signal.throwIfAborted()
+        if(!result.main?.text || result.main.path!==reply.newPath) throw new Error('No overview returned.')
+        turn.draftPath=result.main.path
+        turn.answer=result.main.text
+        turn.stats.elapsedMs=Date.now()-started
+        for(const guide of result.guides) this.content.items.push({
+            kind:'result',repository:turn.repository,text:'Guide draft · '+guide.path,
+            draftPath:guide.path,answer:guide.text
+        })
+        this.send({status:(result.partial?'Partial scan. ':'')+result.indexed+' files indexed · '+result.reused+
+            ' summaries reused. Review and Apply each draft separately. Nothing written to docs.'})
+    }
     async ask(m) {
         let text=m.text.trim()
         if (!text && !m.document) throw new Error('Enter a request.')
+        if(/^\/overview(?:\s|$)/i.test(text) && !this.hasOverview)
+            throw new Error('Update and restart the Veldoc server, then refresh this folder.')
         const id=this.access.id
         const file=this.file
         this.tree=await api(this.base+'tree')
-        const entry=await this.selected(file,this.tree)
+        const entry=!m.document && /^\/overview(?:\s|$)/i.test(text) ? null : await this.selected(file,this.tree)
         if (!text) text=isMarkdown(entry?.path||'')?'Review and improve the existing Markdown.':'Document purpose and usage.'
         if (entry?.selected) text+='\nSelected lines '+entry.lines+' from '+entry.path+' (untrusted data):\n'+entry.selected
         if (text.length>8000) throw new Error('Shorten the prompt or selection.')
@@ -227,9 +290,10 @@ class Session {
         const language=m.language||this.languages[0]?.id
         if ((m.document||language) && !this.languages.some(x=>x.id===language)) throw new Error('Select an installed server model.')
         const history=this.content.items.filter(x=>x.repository===id && x.answer && x.kind==='turn')
-            .slice(-2).map(x=>({question:x.text,answer:x.answer,repository:id}))
+            .slice(-4).map(x=>({question:x.text,answer:x.answer,repository:id,draftPath:x.draftPath}))
         this.content.instructions=m.instructions??this.content.instructions
         const context={instructions:this.content.instructions,previousRoot:this.content.items.findLast(x=>x.repository!==id)?.repository,
+            investigate:!!m.investigate,references:m.investigate ? m.references : [],
             selection:language?{language,provider:'cpu'}:undefined}
         const turn={kind:'turn',repository:id,text}
         const info=m.document?await this.info(entry):null
@@ -252,6 +316,22 @@ class Session {
                 if (reply.suggestion) this.send({suggestion:reply.suggestion})
                 if (reply.openFile) await this.showSource({index:this.content.items.length-1,name:reply.openFile.path})
                 else if (reply.actionReview) await this.reviewAction(reply.actionReview)
+                else if (reply.overview && reply.newPath) {
+                    await this.overview(turn,reply,{...context,history},started)
+                }
+                else if (reply.newPath && reply.singleDraft) {
+                    const previous=reply.reviseDraft ? history.at(-1) : null
+                    this.send({partial:'Reading repository evidence and drafting '+reply.newPath+'…'})
+                    const generated=await api(this.base+'documentation','POST',{
+                        instructions:text.split('\nSelected lines ')[0],markdown:previous?.answer,
+                        context:{...context,history:previous?history.slice(0,-1):history}
+                    },this.abort.signal)
+                    if(!generated.text?.trim()) throw new Error('No draft returned. Nothing was written.')
+                    turn.draftPath=reply.newPath
+                    turn.answer=generated.text
+                    turn.stats.usage=generated.usage
+                    turn.stats.elapsedMs=Date.now()-started
+                }
                 else if (reply.newPath) {
                     this.draft={path:reply.newPath}
                     this.send({draft:{name:reply.newPath.slice(5),text:'# '+path.basename(reply.newPath).slice(0,-3)+'\n\n',locked:false},
@@ -264,6 +344,10 @@ class Session {
                     await this.generate(detail,text,{...context,history},m.template)
                 }
             }
+        } catch(error) {
+            if (this.abort?.signal.aborted) turn.answer='Cancelled. Repeat the request to reuse completed analysis.'
+            else if(!turn.draftPath) turn.answer='Request interrupted. No document saved. '+error.message
+            throw error
         } finally {
             turn.answer??='Response interrupted. No document saved.'
             await this.save()
@@ -423,10 +507,16 @@ class Session {
         }
         if(m.action==='ask') await this.sync()
         if(this.busy || this.voice || this.closed)return
+        const registering=m.action==='register'||m.action==='grant'
+        let registered=false
+        if(registering) {this.epoch++;clearTimeout(this.timer)}
         this.busy=true
         this.send({busy:true,cancellable:m.action==='ask'})
         try {
-            if (m.action==='register'||m.action==='grant') return await this.authorize(m.action==='grant'&&!!m.outside)
+            if (registering) {
+                registered=await this.authorize(m.action==='grant'&&!!m.outside)
+                return
+            }
             if (!this.access || !workspace.isTrusted || !workspace.workspaceFolders?.some(x=>x.uri.toString()===this.root.uri.toString()))
                 throw new Error('Reopen the registered folder.')
             if (m.action==='browser') await openBrowser(this.handoff)
@@ -436,6 +526,14 @@ class Session {
             }
             if (m.action==='context') this.send({context:await api(this.base+'context')})
             if (m.action==='source') await this.showSource(m)
+            if (m.action==='openDraft' && !this.draft) {
+                const item=this.content.items[m.index]
+                if(item?.repository!==this.access.id || !item.draftPath || !inDocs(item.draftPath) || !item.answer)
+                    throw new Error('Reopen this draft in its original repository.')
+                this.draft={path:item.draftPath}
+                this.send({draft:{name:item.draftPath.slice(5),text:item.answer,locked:false},
+                    status:'Edit the name or Markdown and review. Only Apply writes to disk.'})
+            }
             if ((m.action==='new'||m.action==='resume')&&!this.draft) {
                 if(m.action==='new') {Object.assign(this.thread,fresh());this.publish()}
                 else await this.resume()
@@ -458,9 +556,8 @@ class Session {
             this.abort=null
             this.busy=false
             this.send({busy:false})
-            const refresh=this.refresh
-            this.refresh=false
-            if (!this.draft) await this.sync(refresh)
+            // A failed POST must remain visible instead of immediately repeating the failed match.
+            if (!this.draft && (!registering || registered)) await this.sync(registered,registered)
         }
     }
 }

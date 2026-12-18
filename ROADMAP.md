@@ -2,9 +2,15 @@
 
 Use a clean fictional Windows checkout for tests. Record commit, host, available RAM, CPU count, model revision and exact commands. Preserve a distinction between automated checks and manual validation.
 
-## Current browser-first sequence
+## Harness sequence
 
-The active work covers VS Code (7), repository search (4), local inference (5), reviewed documentation (6) and IIS hosting (2). Dictation changes (3) are on hold. Visual Studio (8) and the offline VM release (9) are outside the current scope. See [PROGRESS.md](PROGRESS.md) for verified behaviour, limitations and remaining live checks.
+1. Establish dual HTTPS Kestrel, asset preparation with automatic Windows proxy detection and offline checks. Verify on the VM.
+2. Benchmark staged Qwen on fictional documentation and tool-selection cases before adding another runtime.
+3. Implement a per-session repository catalogue and bounded read-only tools. Test two concurrent windows, revoked grants and ambiguous package versions.
+4. Integrate evidence-backed usage drafts, manual procedures and reviewed knowledge with source links and stale-edit checks.
+5. Exercise the same workflow on VS Code CPU and browser CPU, WASM and compatible WebGPU profiles. Verify cancellation and offline operation.
+
+See [PROGRESS.md](PROGRESS.md) for earlier checks. Live SQL metadata and source changes are deferred.
 
 ## Original acceptance references
 

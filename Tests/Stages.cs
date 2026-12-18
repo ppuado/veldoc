@@ -164,6 +164,7 @@ public sealed class Stages : IDisposable
         }
         using var a=await Login("a");
         using var b=await Login("b");
+        Assert.False((await a.GetFromJsonAsync<JsonElement>("workspaces")).GetProperty("canRegister").GetBoolean());
         var ticket=await (await a.PostAsync("dictation/start",null)).Content.ReadFromJsonAsync<DictationKey>();
         var insertion=new DictationInsert(ticket!.Id,"Draft a short introduction");
         Assert.Equal(HttpStatusCode.NotFound,(await b.PostAsJsonAsync("dictation/insert",insertion)).StatusCode);

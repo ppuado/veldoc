@@ -149,15 +149,79 @@ public sealed class Workflow : IDisposable
     }
 
     [Fact]
+    public void OptionalCpuProfilesRequireExactReceiptsAndVerifiedFiles()
+    {
+        var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+            {["CodeAssistant:AssetRoot"]=root}).Build();
+        ModelRegistry Load()=>new(config,root,settings,null);
+        foreach(var id in new[]{"Qwen3_4B","Granite41_3B","Qwen3_1_7B"})
+        {
+            var registry=Load();
+            var profile=registry.Get(id);
+            Assert.Equal("server",profile.Purpose);
+            Assert.Equal("cpu",registry.Validate(new(id)).Provider);
+            Denied(400,()=>registry.Validate(new(id,"webgpu")));
+            Assert.False(registry.Inspect(profile).Installed);
+            Assert.EndsWith("/resolve/"+profile.Revision,profile.Source);
+            Assert.Matches("^[a-f0-9]{40}$",profile.Revision);
+            var folder=Directory.CreateDirectory(registry.Folder(profile)).FullName;
+            var checks=Path.Combine(folder,"checksums.json");
+            var files=profile.RequiredFiles!.Select(name=>{
+                var bytes=Encoding.UTF8.GetBytes("fictional "+name);
+                File.WriteAllBytes(Path.Combine(folder,name),bytes);
+                return new AssetFile(name,bytes.Length,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
+            }).ToArray();
+            void Stage(string revision,AssetFile[] list)=>File.WriteAllText(checks,
+                JsonSerializer.Serialize(new {id,revision,files=list},JsonSerializerOptions.Web));
+            bool Verified()
+            {
+                var staged=Load();
+                return staged.Inspect(staged.Get(id),true).Installed;
+            }
+            Stage("old",files);
+            Assert.False(Verified());
+            Stage(profile.Revision,[..files.Skip(1),files[0] with {Name="../another"}]);
+            Assert.False(Verified());
+            Stage(profile.Revision,files);
+            Assert.True(Verified());
+            File.WriteAllText(Path.Combine(folder,files[0].Name),new string('X',(int)files[0].Size));
+            Assert.False(Verified());
+        }
+    }
+
+    [Fact]
     public void ModelTemplatesAndOriginsAreExplicit()
     {
         const string roles = "<|system|>s<|end|><|user|>u<|end|><|assistant|>";
         Assert.Equal(roles,LocalChat.Format(roles,"Phi-4 Mini"));
+        Assert.Equal(LocalChat.Format(roles,"ChatML")+"<think>\n\n</think>\n\n",LocalChat.Format(roles,"Qwen3 non-thinking"));
+        Assert.Equal("<|start_of_role|>system<|end_of_role|>s<|end_of_text|>\n"+
+            "<|start_of_role|>user<|end_of_role|>u<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
+            LocalChat.Format(roles,"Granite 4.1"));
         Assert.Equal("<|im_start|>system\ns<|im_end|>\n<|im_start|>user\nu<|im_end|>\n<|im_start|>assistant\n",
             LocalChat.Format(roles,"ChatML"));
         Assert.Equal("server.example",Site.ValidateOrigin("https://server.example").Host);
         foreach (var bad in new[]{"http://server.example","https://*","https://server.example/path","https://u@host"})
             Assert.Throws<InvalidOperationException>(()=>Site.ValidateOrigin(bad));
+    }
+    [Theory]
+    [InlineData(7143,"localhost:7143","127.0.0.1","https://localhost:7143",true)]
+    [InlineData(7143,"localhost:7143","192.0.2.1","https://localhost:7143",false)]
+    [InlineData(7144,"localhost:7143","127.0.0.1","https://localhost:7143",false)]
+    [InlineData(7144,"server.example:7144","192.0.2.1","https://localhost:7143",false)]
+    [InlineData(7144,"server.example:7144","192.0.2.1","https://server.example:7144",true)]
+    public void DualListenersIsolateOrigins(int port,string host,string peer,string origin,bool allowed)
+    {
+        var c = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        c.Connection.LocalPort = port;
+        c.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(peer);
+        c.Request.Scheme = "https";
+        c.Request.Host = new Microsoft.AspNetCore.Http.HostString(host);
+        c.Request.Headers["Origin"] = origin;
+        bool Accept() => Site.AcceptRequest(c,new Uri("https://server.example:7144"),new Uri("https://localhost:7143"));
+        Assert.Equal(allowed,Accept());
+        c.Request.Scheme = "http";
+        Assert.False(Accept());
     }
     sealed class Clock : TimeProvider
     {
@@ -775,6 +839,7 @@ public sealed class Workflow : IDisposable
         var response = await client.GetAsync(list);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.DoesNotContain("root",json.ToString(),StringComparison.OrdinalIgnoreCase);
+        Assert.True(json.GetProperty("canRegister").GetBoolean());
         client.DefaultRequestHeaders.Add("Cookie",response.Headers.GetValues("Set-Cookie").First().Split(';')[0]);
         Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(url,Draft)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(list,new RootRegistration(root))).StatusCode);

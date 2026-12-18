@@ -9,15 +9,39 @@ let chatItems = [], savedChat = null, dirty = false, activeRoot = repo.value
 const rootLabel = id => Array.from(repo.options).find(o => o.value === id)?.dataset.folder || 'Unavailable folder'
 const chatFolder = (id, legacy = savedChat?.legacy) => rootLabel(id).replace(/\\$/, '') + (legacy ? '\\chats' : '\\.codeassistant\\context\\chats')
 
+function referenceChoices() {
+    const box=el('references')
+    if (box.dataset.target===repo.value && box.dataset.count===String(repo.options.length)) return
+    box.dataset.target=repo.value
+    box.dataset.count=repo.options.length
+    box.replaceChildren()
+    for(const option of repo.options) {
+        if (!option.value || option.value===repo.value) continue
+        const label=document.createElement('label'), input=document.createElement('input')
+        input.type='checkbox'
+        input.value=option.value
+        input.autocomplete='off'
+        input.onchange=()=>{
+            if(box.querySelectorAll(':checked').length>5) {input.checked=false;return statusText('Choose up to five references.')}
+            if(input.checked) el('investigate').checked=true
+        }
+        label.title=option.dataset.folder
+        label.append(input,' '+option.dataset.name)
+        box.append(label,document.createElement('br'))
+    }
+}
 function modelContext(includeHistory = true) {
     const previous = chatItems.findLast(item => item.repository !== repo.value)
+    const investigate=el('investigate').checked
+    const references=investigate ? Array.from(el('references').querySelectorAll(':checked'),i=>i.value) : []
     return {instructions:el('instructions').value,previousRoot:previous?.repository,selection,
+        investigate,references,
         history:includeHistory ? recentHistory() : undefined}
 }
 function recentHistory(items = chatItems) {
     return items.filter(item => item.kind === 'turn' && item.answer && item.repository === repo.value)
-        .slice(-2).map(item => ({
-            question:item.text,answer:item.answer,repository:item.repository
+        .slice(-4).map(item => ({
+            question:item.text,answer:item.answer,repository:item.repository,draftPath:item.draftPath
         }))
 }
 function chatHeading(note, failed = false) {
@@ -69,6 +93,22 @@ function showChatItem(item) {
         }
         question.append(reuse)
         const answer = bubble('Assistant',item.answer || 'Response interrupted before completion.')
+        if(item.draftPath) {
+            const review=document.createElement('button')
+            review.textContent='Edit or review '+item.draftPath
+            review.onclick=()=>{
+                if(repo.value!==item.repository) return statusText('Select the original repository to review this draft.')
+                if(!openEditor(null,item.text)) return
+                path.value=item.draftPath.slice(5)
+                draft.value=item.answer
+                el('brief').value=''
+                el('briefLabel').textContent='Optional changes to this draft'
+                el('docHeading').textContent='Review '+item.draftPath
+                statusText('Edit the name or Markdown, then review. Only Apply writes the file.')
+                path.focus()
+            }
+            answer.append(review)
+        }
         if (item.stats) {
             const info = document.createElement('small')
             info.textContent = describeStats(item.stats)

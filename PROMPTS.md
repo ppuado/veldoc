@@ -1,6 +1,6 @@
 # Codex implementation prompts
 
-These are the original implementation prompts. Resume from [PROGRESS.md](PROGRESS.md) and the revised [web-first roadmap](ROADMAP.md). Preserve working functionality and defer IDE integrations. Review each diff and run platform-specific checks before marking behaviour verified.
+Use [the harness sequence](ROADMAP.md) for new work. Read AGENTS.md, SPECIFICATION.md and ARCHITECTURE.md first. Preserve existing workflows and run fictional tests for the requested stage. The prompts below are historical only.
 
 ## First task
 

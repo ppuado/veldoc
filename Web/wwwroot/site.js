@@ -116,7 +116,7 @@ async function api(route, method = 'GET', body, signal = request?.signal, notify
     const started = new Date()
     const timer = performance.now()
     if (method === 'POST' && route.endsWith('/chat'))
-        startProgress('Processing your request · ' + modelLabel(body.context.selection))
+        startProgress(/^\/trace(?: |$)/i.test(body.text) ? 'Inspecting sources' : 'Processing your request · ' + modelLabel(body.context.selection))
     if (method === 'POST' && route.includes('/documentation'))
         startProgress('Generating Markdown · ' + modelLabel(body.context.selection))
     if (route.endsWith('/apply')) startProgress('Applying reviewed changes')
@@ -146,9 +146,16 @@ async function api(route, method = 'GET', body, signal = request?.signal, notify
     if (method === 'DELETE') return
     const data = notify ? await readStream(response,notify) : await response.json()
     if (data?.browser) {
+        if (data.browser.tool) {
+            const replies=body.context.toolReplies || []
+            if(replies.length>=2) throw new Error('Investigation step limit reached.')
+            const choice=await browserRun(data.browser,signal,statusText,body.context.selection)
+            signal?.throwIfAborted()
+            return api(route,method,{...body,context:{...body.context,toolReplies:[...replies,choice.length<=200?choice:'{}']}},signal,notify)
+        }
         const output = await browserRun(data.browser,signal,statusText,body.context.selection,notify)
         data.usage = data.browser.usage
-        if ('answer' in data) data.answer = output
+        if ('answer' in data) data.answer = output + (data.evidenceNote || '')
         else data.text += output + (data.suffix || '') + '\n'
     }
     if (method === 'POST' && (route.endsWith('/chat') || route.includes('/documentation'))) {
@@ -156,7 +163,7 @@ async function api(route, method = 'GET', body, signal = request?.signal, notify
         if (route.endsWith('/chat')) data.stats = stats
         else {
             el(el('docs').open ? 'draftStats' : 'batchStats').textContent = describeStats(stats)
-            return {text:data.text,path:data.path}
+            return {text:data.text,path:data.path,stats}
         }
     }
     return data
@@ -456,6 +463,7 @@ function watchRoot() {
     listen()
 }
 async function refresh() {
+    referenceChoices()
     watchRoot()
     el('rootNotice').hidden=true
     treeEntries = []
@@ -468,7 +476,7 @@ async function refresh() {
     el('location').textContent = repo.selectedOptions[0].text
     const folder = repo.selectedOptions[0].dataset.folder
     el('checkout').textContent = folder
-    el('manualScope').textContent = docsFolder()
+    el('manualScope').textContent = 'Repository · ' + folder
     el('documents').hidden = el('copyFolder').hidden = el('docsHint').hidden = true
     el('fileLimit').hidden = true
     const data = await api(base() + '/tree')
@@ -872,11 +880,24 @@ async function sendPrompt() {
     await autosave()
     let answered = false
     try {
+        const history=recentHistory()
         const result = await api(base() + '/chat','POST',{
-            text:question, files:[...attached.values()].map(f => f.id), history:recentHistory(), context:modelContext(false)
+            text:question, files:[...attached.values()].map(f => f.id), history, context:modelContext(false)
         },request.signal,frame=>{
             if (frame.partial!==undefined) waiting.querySelector('div').textContent=frame.partial
         })
+        if(result.singleDraft && result.newPath) {
+            waiting.querySelector('div').textContent='Reading repository evidence and drafting '+result.newPath+'…'
+            const previous=result.reviseDraft ? history.at(-1) : null
+            const generated=await api(base()+'/documentation','POST',{
+                instructions:question,markdown:previous?.answer,
+                context:{...modelContext(false),history:previous ? history.slice(0,-1) : history}
+            },request.signal)
+            if(!generated.text?.trim()) throw new Error('No draft returned. Nothing was written.')
+            turn.draftPath=result.newPath
+            result.stats=generated.stats
+            result.answer=generated.text
+        }
         message.remove()
         waiting.remove()
         turn.stats = result.stats
@@ -887,6 +908,7 @@ async function sendPrompt() {
         await autosave()
         answered = true
         el('prompt').value = ''
+        if(turn.draftPath) return statusText('Draft ready · '+turn.draftPath+' · Ask for revisions or review before applying.')
         if(result.suggestion) el('prompt').value=result.suggestion
         if(result.openFile) return await openEntry(result.openFile)
         if(result.actionReview) return reviewAction(result.actionReview)

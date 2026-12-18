@@ -19,6 +19,11 @@ async function run() {
         require('node:fs').writeFileSync(process.env.VELDOC_TEST_REPORT,'passed')
         return
     }
+    if(process.env.VELDOC_REGISTRATION_TEST) {
+        await require('./registration')(sidebar)
+        require('node:fs').writeFileSync(process.env.VELDOC_TEST_REPORT,'passed')
+        return
+    }
     assert.equal(await vscode.commands.executeCommand('codeassistant.check'),true)
     editor.selection=new vscode.Selection(0,0,0,6)
     const opened=await vscode.commands.executeCommand('codeassistant.selection')

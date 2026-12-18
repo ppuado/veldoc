@@ -1,6 +1,7 @@
 param(
     [string[]]$Model,
     [switch]$ListModels,
+    [switch]$UpdateManifest,
     [Alias('WhatIf')][switch]$DryRun,
     [switch]$Include7B,
     [switch]$VerifyOnly,
@@ -30,9 +31,37 @@ if($DryRun -and ($TestConnection -or $VerifyOnly)){throw 'Use -DryRun, -TestConn
 if($VerifyOnly -and $DownloadOnly){throw 'Choose verification or a fresh network download.'}
 $Force=$DownloadOnly
 . "$PSScriptRoot/Assets.ps1"
+$manifestPath=Join-Path $AssetRoot 'manifests/models.json'
+if($UpdateManifest){
+    if($ListModels -or $VerifyOnly -or $DownloadOnly -or $DryRun -or $TestConnection -or $Include7B -or $PSBoundParameters.ContainsKey('Model')){
+        throw 'Run -UpdateManifest separately. This only refreshes the destination catalogue.'
+    }
+    $folder=Split-Path $manifestPath
+    [IO.Directory]::CreateDirectory($folder) | Out-Null
+    if(Test-Path -LiteralPath $manifestPath){
+        if([IO.File]::ReadAllText($manifestPath).Replace("`r","").Trim() -ceq $manifestText.Replace("`r","").Trim()){
+            Write-Host "Already current: $manifestPath"
+            return
+        }
+        $backup="$manifestPath.$([guid]::NewGuid()).bak"
+        $temp="$manifestPath.$([guid]::NewGuid()).tmp"
+        [IO.File]::WriteAllText($temp,$manifestText)
+        [IO.File]::Replace($temp,$manifestPath,$backup)
+        Write-Host "Previous catalogue saved to $backup"
+    } else {
+        [IO.File]::WriteAllText($manifestPath,$manifestText)
+    }
+    Write-Host "Updated $manifestPath. The server also needs the matching build."
+    return
+}
 if($ListModels){
+    Write-Host "Destination catalogue: $manifestPath"
+    if((Test-Path -LiteralPath $manifestPath) -and
+        [IO.File]::ReadAllText($manifestPath).Replace("`r","").Trim() -cne $manifestText.Replace("`r","").Trim()){
+        Write-Warning 'This downloader has a different catalogue. Run -UpdateManifest to back up and refresh the destination.'
+    }
     $catalog | Where-Object purpose -ne runtime | Select-Object id,name,purpose,
-        @{Name='GB';Expression={[math]::Round(($_.estimatedBytes ?? ($_.files | Measure-Object size -Sum).Sum)/1e9,2)}}
+        @{Name='GB';Expression={[math]::Round(($_.files | Measure-Object size -Sum).Sum/1e9,2)}}
     return
 }
 if($VerifyWhisperOnly){$items=@($items | Where-Object id -eq 'WhisperSmallEn')}
@@ -43,9 +72,6 @@ if($TestConnection){
     $failed=0
     foreach($item in $items){
         $urls=if($item.integrity){$item.source}else{$item.files | ForEach-Object {"$($item.source)/$($_.name)"}}
-        if($item.requiredFiles){
-            $urls=@(Get-ModelTreeUrl $item)+@($item.requiredFiles | ForEach-Object {"$($item.source)/$_"})
-        }
         foreach($url in $urls){
             Write-Host $url
             try { Request-WindowsAsset $url $null 0 }
@@ -58,11 +84,10 @@ if($TestConnection){
 if(!$VerifyOnly){
     $folder=Join-Path $AssetRoot 'manifests'
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
-    $manifestPath=Join-Path $folder 'models.json'
     if(!(Test-Path -LiteralPath $manifestPath)){
         [IO.File]::WriteAllText($manifestPath,$manifestText)
     } elseif([IO.File]::ReadAllText($manifestPath).Replace("`r","").Trim() -cne $manifestText.Replace("`r","").Trim()){
-        throw 'Different manifest at destination. Use the downloader from that project revision.'
+        throw "Different catalogue at $manifestPath. Use -UpdateManifest separately to back up and refresh it, or select an empty -Destination."
     }
     Invoke-Assets Download
 }

@@ -4,9 +4,9 @@
 
 **Upgrading the demo** — Close the old demo window. From its original folder run `.\scripts\Start-Demo.ps1 -Stop` if the demo is still running. Extract the new ZIP into a fresh directory, copy the existing staged assets into its assets directory and run `.\VSCode\Open-Demo.ps1`. When using the source checkout instead, stop the old demo before rebuilding Release.
 
-**For VS Code testing** run `.\VSCode\Open-Demo.ps1` after the Release and VSIX builds below or from the extracted package. It starts a personal server on port 7165 and installs 0.5.0 into a dedicated profile. Orders and Shipping are already registered. Use File → Open Folder to register another checkout from the sidebar. See [the single-repository guide](docs/Harness.md) for everyday use.
+**For VS Code testing** run `.\VSCode\Open-Demo.ps1` after the Release and VSIX builds below or from the extracted package. It starts a personal server on port 7165 and installs 0.5.1 into a dedicated profile. Orders and Shipping are already registered. Use File → Open Folder to register another checkout from the sidebar. See [the single-repository guide](docs/Harness.md) for everyday use.
 
-In VS Code **Ask**, send `/overview` or choose **Draft a repository overview** and submit the prompt. Pick a single document or an overview with linked guides each time. The extension shows progress while you work. The server indexes approved files, checks static C# and SQL relationships and summarises bounded groups serially. Without a model it returns a static map. Each draft needs its own review and Apply. See [overview limits and reuse](docs/Harness.md#repository-overviews-in-vs-code).
+In VS Code **Ask**, send `/overview` or choose **Draft a repository overview** and submit the prompt. The sidebar shows the target path and waits for you to choose **One self-contained document** or **Overview with linked guides**. Select **Cancel** or press Escape in the sidebar to stop. Saved chats, folder permissions and file confirmations also appear in the sidebar. The server indexes approved files, checks static C# and SQL relationships and summarises bounded groups serially. Without a model it returns a static map. Each draft needs its own review and Apply. See [overview limits and reuse](docs/Harness.md#repository-overviews-in-vs-code).
 
 In Ask, try “Create new Markdown file in docs, call it Overview, and give me an overview of this repository.” A named writing request generates a draft directly in chat using the active repository. A bare “Create file docs/Overview.md” opens a blank starter. Saved chat instructions and up to four recent turns from the same root provide bounded context. Follow up with “Make it shorter” to revise the latest generated draft, then select **Edit or review**. Apply is always separate.
 
@@ -47,16 +47,24 @@ Type or dictate, inspect a Windows working folder, search the source, chat using
 
 ## Select server models
 
-For the locked-down VM, see the [selective staging and benchmark instructions](docs/Harness.md#optional-server-cpu-models-for-vs-code). Optional IDs are `Qwen3_4B`, `Granite41_3B` and `Qwen3_1_7B`. Use one ID or a comma-separated list. The following commands list available profiles, preview a single install, download on the laptop and verify offline.
+For the locked-down VM, see the [selective staging and benchmark instructions](docs/Harness.md#optional-server-cpu-models-for-vs-code). The [model catalogue](assets/manifests/models.json) contains these optional CPU profiles.
+
+| `Qwen3_4B` | [Qwen3 4B Instruct 2507](https://huggingface.co/robinsmits/qwen3-4b-instruct-2507-onnx-int4/tree/97d8690faf0cad28279dd10334a67c79f673a57f) | 2.56 GB |
+| `Granite41_3B` | [IBM Granite 4.1 3B](https://huggingface.co/MiCkSoftware/Granite-4.1-3b-Onnx-q4/tree/960bf053f3a36171a55c65ee1a2914af503bc7c8) | 2.17 GB |
+| `Qwen3_1_7B` | [Qwen3 1.7B](https://huggingface.co/dhirajzawar/Qwen3-1.7B-genai-int4/tree/efc1eb586f83050e1177dcd2fe20b1bca9206960) | 2.35 GB |
+| `Qwen25_1_5B` | [Qwen2.5 1.5B Instruct](https://huggingface.co/keisuke-miyako/Qwen2.5-1.5B-Instruct-onnx-int4/tree/88736c2e1167ab73c7ed9e82d0fe546273c5e03d) | 1.93 GB |
+
+Use one ID or a comma-separated list. The following commands list available profiles, preview a selected install, download on the laptop and verify offline.
 
 ~~~powershell
 .\scripts\Get-VelDocAssets.ps1 -ListModels
-.\scripts\Get-VelDocAssets.ps1 -Model Qwen3_4B -DryRun
-.\scripts\Get-VelDocAssets.ps1 -Model Qwen3_4B
-.\scripts\Get-VelDocAssets.ps1 -Model Qwen3_4B -VerifyOnly
+$models='Qwen25_1_5B','Qwen3_1_7B','Granite41_3B'
+.\scripts\Get-VelDocAssets.ps1 -Model $models -DryRun
+.\scripts\Get-VelDocAssets.ps1 -Model $models
+.\scripts\Get-VelDocAssets.ps1 -Model $models -VerifyOnly
 ~~~
 
-Use PowerShell 7.4 or later. The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. Use the matching server build. Copy each complete model folder including checksums, restart the server and refresh VS Code.
+Use PowerShell 7.4 or later. The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. Use the matching server build. Copy each complete model folder, restart the server and refresh VS Code. The server and standalone downloader each embed their own catalogue. Run the updated standalone script with `-UpdateManifest` to back up and refresh a stale destination manifest. This leaves weights untouched. The VS Code dropdown shows installed server models only.
 
 ### Local verification of selective staging
 
@@ -66,19 +74,23 @@ dotnet test CodeAssistant.slnx --no-restore
 .\scripts\Test-OptionalModels.ps1
 .\scripts\Get-VelDocAssets.ps1 -Include7B -VerifyOnly
 .\scripts\Build-AssetDownloader.ps1 -OutputFile .\bin\Get-VelDocAssets.ps1
-.\scripts\Export-Harness.ps1 -Destination .\bin\Veldoc-Harness-0.5.0-auto-proxy-win-x64.zip
+.\scripts\Export-Harness.ps1 -Destination .\bin\Veldoc-Harness-0.5.0-server-models-win-x64.zip
 ~~~
 
-102 .NET tests passed. Synthetic files exercised revision checks, selective staging, transfer, reuse and rejection of a corrupted file. Proxy routing tests covered Windows returning no endpoint, an explicit proxy, bypass rules and redirects. The original starter plus 7B verified offline.
+102 .NET tests passed. The installer tests use synthetic files to exercise selective staging, reuse, export, catalogue backup and corruption detection. The connection-only check below received HTTP 200 or 206 for all 18 files. It does not install weights or run inference.
 
-The direct HTTPS run on the development machine downloaded Qwen3_4B and verified all seven files. The standalone downloader repeated the offline check. To reproduce the CPU smoke test from the extracted ZIP with staged assets, run the following in its root.
+~~~powershell
+.\scripts\Get-VelDocAssets.ps1 -Model Qwen25_1_5B,Qwen3_1_7B,Granite41_3B -TestConnection
+~~~
+
+The direct HTTPS run on the development machine downloaded Qwen3_4B and verified the files. The standalone downloader repeated the offline check. To reproduce the CPU smoke test from the extracted ZIP with staged assets, run the following in its root.
 
 ~~~powershell
 .\scripts\Measure-Models.ps1 -Model Qwen3_4B -Harness -MaxTokens 96
 .\scripts\Measure-Models.ps1 -Model Qwen3_4B -Harness -MaxTokens 192
 ~~~
 
-The packaged server loaded Qwen3_4B and returned the correct quantity and source in both runs. The 96-token response missed the second repository's dispatch zone. The 192-token run returned it correctly. Live managed-proxy access, the restricted VM, Granite and Qwen3 1.7B inference remain unverified.
+The packaged server loaded Qwen3_4B and returned the correct quantity and source in both runs. The 96-token response missed the second repository's dispatch zone. The 192-token run returned it correctly. Live managed-proxy access, the restricted VM, Granite, Qwen2.5 1.5B Instruct and Qwen3 1.7B inference remain unverified.
 
 ## Download and verify assets from an extracted project
 
@@ -98,7 +110,7 @@ Both commands use the project's `assets\` folder. The default selection includes
 
 Transfer the populated project or merge its entire `assets` folder into the matching target checkout. Run the same verification command from that root. For native speech run `.\VSCode\Register-Speech.ps1` at the final location. For personal development where approved, set `$env:CodeAssistant__AllowBrowserInference='true'` before startup. Choose Qwen 1.5B WASM and Whisper Small.en in the browser. The Phi-specific inference test requires a different bundle.
 
-## Provision all ten model packages
+## Provision all eleven model packages
 
 Run this from the repository root in PowerShell 7 on the connected laptop.
 
@@ -271,7 +283,7 @@ Use the **CodeAssistant** tab in the secondary sidebar of VS Code 1.106 or later
 .\VSCode\Build.ps1
 .\VSCode\Install-Server.ps1
 .\VSCode\Register-Speech.ps1
-code --install-extension .\VSCode\bin\CodeAssistant-0.5.0.vsix --force
+code --install-extension .\VSCode\bin\CodeAssistant-0.5.1.vsix --force
 code --new-window .\Sample\Inventory
 ```
 
@@ -307,6 +319,23 @@ dotnet publish Web -c Release --no-restore -o Web\obj\IIS -v quiet
 - The benchmark runs Phi4Mini and QwenCoder7B CPU on localhost port 7164. It records load, first streamed text, total time, CPU, sampled working set, tokens and simple fixture checks. It runs in a separate process from the main app.
 - The Chrome rehearsal uses port 7151, desktop Chrome, Node with WebSocket support (tested on 21.6), Phi4Mini CPU and QwenCoder1_5B WASM. It covers index reuse, a versioned search result, both streaming paths, citation navigation, a conversation link and a conflicting edit followed by a merged review.
 - The [VS Code workflow](VSCode/README.md) uses port 7163 and Phi4Mini. The [IIS Express test](docs/IIS.md) uses the local IIS Express binding on port 44364. Full IIS and real second-account checks are separate.
+
+### Sidebar verification for 0.5.1
+
+From the solution root in PowerShell 7 with cached dependencies, run the following checks. The panel test uses local Chrome at 320 pixels wide with a simulated VS Code connection. The packaged extension tests use isolated VS Code profiles. The workflow needs a staged server model.
+
+~~~powershell
+dotnet test CodeAssistant.slnx --no-restore
+.\VSCode\Build.ps1 -NoRestore
+node --experimental-websocket .\Tests\Browser.cjs --panel
+.\VSCode\Test.ps1 -Configuration Debug -Registration Enabled
+.\VSCode\Test.ps1 -Configuration Debug -Registration Disabled
+.\VSCode\Test.ps1 -Configuration Debug -Workflow
+.\VSCode\Test.ps1 -Speech
+.\scripts\Export-Harness.ps1 -Destination .\bin\Veldoc-Harness-0.5.1-win-x64.zip
+~~~
+
+Local results for 0.5.1 passed all 102 .NET tests, the narrow panel check, both registration modes, the live VS Code workflow with scripted sidebar answers, and the simulated speech checks. The VSIX and Windows ZIP contents were verified against the build. No manual VS Code interaction, physical microphone, web application, IIS or target VM checks were performed in this round.
 
 ### Overview verification for 0.5.0
 

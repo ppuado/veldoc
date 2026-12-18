@@ -8,14 +8,7 @@ module.exports=async function registration({Session}) {
     assert.equal(folder.toLowerCase(),process.env.VELDOC_FIXTURE.toLowerCase())
     const file=path.join(path.dirname(folder),'settings.json')
     const original=fs.readFileSync(file,'utf8')
-    const messages=[]
-    const view={showWarningMessage:async()=>undefined}
-    const session=new Session({webview:{postMessage:m=>messages.push(m)}},view)
-    const send=async(action,extra={})=>{
-        messages.length=0
-        await session.receive({action,...extra})
-        return Object.assign({},...messages)
-    }
+    const {session,messages,send,choose}=require('./sidebar')(Session)
     try {
         const initial=await send('ready')
         assert.equal(initial.connected,false)
@@ -26,22 +19,23 @@ module.exports=async function registration({Session}) {
             return
         }
         assert.equal(initial.register,true)
-        assert.match((await send('register')).status,/cancelled/)
+        choose(null)
+        const cancelled=await send('register')
+        assert.match(cancelled.status,/cancelled/)
+        assert.ok(cancelled.question.detail.includes(folder))
+        assert.equal(cancelled.question.options[0].label,'Register and enable docs')
         assert.equal(fs.readFileSync(file,'utf8'),original)
-        view.showWarningMessage=async(message,options,label)=>{
-            assert.ok(message.includes(folder))
-            assert.equal(options.modal,true)
-            return label
-        }
         // Only the private test server's generated settings are changed here.
         const changed=JSON.parse(original)
         changed.Repositories[0].Name='Modified'
         fs.writeFileSync(file,JSON.stringify(changed))
+        choose(0)
         const failed=await send('register')
         assert.match(failed.status,/Registration failed.*settings changed/)
         await session.sync()
         assert.equal(messages.findLast(m=>m.status)?.status,failed.status)
         fs.writeFileSync(file,original)
+        choose(0)
         const accepted=await send('register')
         assert.equal(accepted.connected,true,accepted.status)
         assert.equal(accepted.access.updateDocs,true)
@@ -52,8 +46,10 @@ module.exports=async function registration({Session}) {
         assert.match(answer.content.items.at(-1).answer,/Report\.sql:1/)
         // Exercise the no-model fallback and per-document approval with a newly registered checkout.
         session.languages=[]
-        view.showQuickPick=async choices=>choices.find(c=>c.layout==='linked')
+        choose(1)
         const map=await send('ask',{text:'Write docs/Map.md with an overview of this repository.'})
+        assert.equal(map.question.options[1].label,'Overview with linked guides')
+        assert.ok(map.question.detail.includes('docs/Map.md'))
         const guide=map.content.items.at(-1)
         assert.match(guide.answer,/Static evidence only/)
         assert.equal(fs.existsSync(path.join(folder,'docs/Map.md')),false)

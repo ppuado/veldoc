@@ -18,11 +18,16 @@ The starter bundle remains unchanged. Use `-Model` for an exact selection in Pow
 
 | ID | Model and pinned conversion | Approximate size |
 | --- | --- | ---: |
-| `Qwen3_4B` | [Qwen3 4B Instruct 2507](https://huggingface.co/robinsmits/qwen3-4b-instruct-2507-onnx-int4/tree/97d8690faf0cad28279dd10334a67c79f673a57f) | 2.57 GB |
-| `Granite41_3B` | [Granite 4.1 3B](https://huggingface.co/MiCkSoftware/Granite-4.1-3b-Onnx-q4/tree/960bf053f3a36171a55c65ee1a2914af503bc7c8) | 2.17 GB |
+| `Qwen3_4B` | [Qwen3 4B Instruct 2507](https://huggingface.co/robinsmits/qwen3-4b-instruct-2507-onnx-int4/tree/97d8690faf0cad28279dd10334a67c79f673a57f) | 2.56 GB |
+| `Granite41_3B` | [IBM Granite 4.1 3B](https://huggingface.co/MiCkSoftware/Granite-4.1-3b-Onnx-q4/tree/960bf053f3a36171a55c65ee1a2914af503bc7c8) | 2.17 GB |
 | `Qwen3_1_7B` | [Qwen3 1.7B](https://huggingface.co/dhirajzawar/Qwen3-1.7B-genai-int4/tree/efc1eb586f83050e1177dcd2fe20b1bca9206960) | 2.35 GB |
+| `Qwen25_1_5B` | [Qwen2.5 1.5B Instruct](https://huggingface.co/keisuke-miyako/Qwen2.5-1.5B-Instruct-onnx-int4/tree/88736c2e1167ab73c7ed9e82d0fe546273c5e03d) | 1.93 GB |
 
-On the connected laptop, start with one model. For multiple models use a comma-separated list such as `-Model Qwen3_4B,Granite41_3B`.
+The catalogue is `assets/manifests/models.json`. Server profiles have `"purpose": "server"` and use the CPU. `Qwen25_1_5B` is Qwen2.5 Instruct for server chat. `QwenCoder1_5B` is the separate browser coding model. The [Qwen2.5 family](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) includes 0.5B and 1.5B sizes. This package uses 1.5B. IBM Granite here is the 4.1 release with 3 billion parameters.
+
+The application server and standalone downloader each embed their own catalogue. Use the updated ZIP on the VM. If reusing a transfer folder with an older catalogue, run the new standalone downloader there with `-UpdateManifest` to back up the previous JSON and install the new copy without downloading weights. Existing model directories stay in place.
+
+On the connected laptop, start with one model. To select several, replace the ID on each command with a comma-separated list such as `-Model Qwen25_1_5B,Qwen3_1_7B,Granite41_3B`.
 
 ~~~powershell
 .\scripts\Get-VelDocAssets.ps1 -ListModels
@@ -34,7 +39,7 @@ On the connected laptop, start with one model. For multiple models use a comma-s
 
 The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. No proxy switch is needed. The connection log labels each hop `direct` or `proxy`. Only use `-ProxyUri http://proxy.example:8080` to explicitly override the Windows settings.
 
-Use an updated server build that includes the new catalogue. Copy the contents of `Transfer\assets\models\server` into the VM's `assets\models\server`. Include each entire selected directory and its `checksums.json`. Keep the existing assets. Only use a trusted transfer and protect the staged directory from changes.
+Use an updated server build that includes the new catalogue. Copy the contents of `Transfer\assets\models\server` into the VM's `assets\models\server`. Copy each selected directory in full. The updated catalogue contains all expected SHA256 hashes. Older checksums.json files can stay in place. Keep the existing assets. Only use a trusted transfer and protect the staged directory from changes.
 
 On the VM run the following checks from the updated application folder. The benchmark starts a temporary loopback server on port 7164 with fictional files. It does not require a model service.
 
@@ -69,7 +74,7 @@ This starts or reuses the demo on 7165 and opens Orders in a separate VS Code pr
 
 ## Repository overviews in VS Code
 
-Use **Ask** and submit the example above or type `/overview`. Add a focus after the command if useful. The picker asks every time. Escape cancels.
+Use **Ask** and submit the example above or type `/overview`. Add a focus after the command if useful. The CodeAssistant sidebar shows the destination and both options in place of the prompt. Choose one, click **Cancel** or press Escape with the sidebar focused. You can switch to the editor and come back to the question.
 
 - **One self-contained document** includes the area summaries and source references in the overview.
 - **Overview with linked guides** prepares an introduction and separate guide drafts beside it. Open each **Edit or review** button, check the diff and Apply individually. Links work once their destinations are saved. Adjust the links manually if you rename a file.
@@ -98,7 +103,7 @@ Registration records the checkout path and permissions in your private Windows p
 
 ~~~powershell
 .\Register-Repository.ps1 -Path (Read-Host 'Documentation target') -UpdateDocs
-.\VSCode\Install-Extension.ps1 -Package .\VSCode\bin\CodeAssistant-0.5.0.vsix
+.\VSCode\Install-Extension.ps1 -Package .\VSCode\bin\CodeAssistant-0.5.1.vsix
 .\scripts\Start-Kestrel.ps1 -BrowserInference
 ~~~
 

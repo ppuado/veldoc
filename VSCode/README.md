@@ -6,17 +6,19 @@ Open a trusted local Windows folder. Select **CodeAssistant** in the secondary s
 
 ## Use the sidebar
 
+Send `/overview` in **Ask**. The sidebar shows the destination and asks you to choose **One self-contained document** or **Overview with linked guides**. The question stays in place until you choose an option, select **Cancel** or press Escape in the sidebar. Registration, permissions and file confirmations use the same controls.
+
 1. Check the folder path at the top. CodeAssistant uses the open folder. In a multi-root workspace it uses the folder containing the active file. If the folder is unfamiliar to the local service, **Register this folder** shows the exact path and asks for confirmation. Shared deployments require administrator-configured grants.
 2. Open a saved file. Its name and selected lines appear above the prompt. Use **×** to remove this context. The selection is included in the saved prompt on submission. Selections must be saved, unredacted and at most 5,000 characters. The service also receives the authorised file ID. Save changes to a dirty file before using it.
 3. Choose the action in the composer. **Document** creates a draft for a source file or updates its corresponding Markdown. **Edit Markdown** targets the open Markdown file and includes a matching source under the same rules as the browser for documents in docs. **Ask** streams an answer about the selection, file or folder. With no attached file, **New Markdown** drafts a document about a topic. Enter sends the prompt and Shift+Enter adds a line.
 4. Select an installed CPU model at the bottom. Choose a system or root template for documentation. Expand **Context and instructions** to inspect guidance and enter preferences for the chat. Browser WASM and WebGPU models remain available in browser chat.
 5. For a new document, check the suggested name under docs. Edit the proposed text and select **Review changes**. VS Code opens two read-only snapshots in a native diff. Switching files cannot redirect that draft. **Revise** returns to the draft. **Discard draft** leaves the filesystem unchanged. Only **Apply** saves the reviewed version. If another editor saved first, **Compare latest version** keeps your draft so you can merge and review again.
-6. Use **Saved chats** to resume browser conversations. **Open chat in browser** opens the current root and chat. **Copy browser link** under context copies the same link. The signed-in account must have access. Existing sidebar sessions remain separate by root. Live drafts and pending reviews are temporary.
+6. Use **Saved chats** to filter and resume conversations in the sidebar. **Open chat in browser** opens the current root and chat. **Copy browser link** under context copies the same link. The signed-in account must have access. Existing sidebar sessions remain separate by root. Live drafts and pending reviews are temporary.
 7. For a quick test, open `Sample\Inventory` as the root, select the SELECT statement in `Report.sql` and use **Ask** with “What quantity does this return?” Expect 8 and a clickable source. Switch to **Document** to draft `docs/Report.md`. Use **Discard draft** to finish without writing.
 
 ### File and folder requests
 
-Switch the action to **Ask** and enter a [file or folder command](../README.md#file-and-folder-requests). Try `Create folder docs/Guides` or `Open Report.sql`. Folder creation, moves and renames show a native summary before Apply. A request to delete a Markdown file also requires typing its exact path and moves it into the root's `.codeassistant/trash`. New Markdown drafts accept nested names such as `Guides/Setup.md` and use the native diff. Save or revert dirty files before applying changes.
+Switch the action to **Ask** and enter a [file or folder command](../README.md#file-and-folder-requests). Try `Create folder docs/Guides` or `Open Report.sql`. Folder creation, moves and renames show a review in the sidebar before **Apply**. A request to delete a Markdown file also requires typing its exact path and moves it into the root's `.codeassistant/trash`. New Markdown drafts accept nested names such as `Guides/Setup.md` and use the native diff. Save or revert dirty files before applying changes.
 
 ### Microphone
 
@@ -48,7 +50,7 @@ dotnet dev-certs https --trust
 .\VSCode\Build.ps1
 .\VSCode\Install-Server.ps1
 .\VSCode\Register-Speech.ps1
-code --install-extension .\VSCode\bin\CodeAssistant-0.5.0.vsix --force
+code --install-extension .\VSCode\bin\CodeAssistant-0.5.1.vsix --force
 code --new-window .\Sample\Inventory
 ```
 
@@ -65,6 +67,6 @@ dotnet test VSCode/Bridge.Tests -c Release
 .\VSCode\Test.ps1 -Workflow
 ```
 
-The first extension test expects the exact sample folder registered on the default local service. It uses a temporary profile to install the VSIX, open the real sidebar and verify that it connects with an active SQL selection. The longer workflow starts a temporary service on 7163 and uses a fresh fictional folder, real VS Code buffers, the native diff editor and a live CPU model. It scripts the panel messages and chat picker. It checks streaming chat, selection, resume, citations, conflicts, reviewed changes and a linked SQL draft. Only the isolated test profile skips the trust prompt for the fixed fixture.
+The first extension test expects the exact sample folder registered on the default local service. It uses a temporary profile to install the VSIX, open the real sidebar and verify that it connects with an active SQL selection. The longer workflow starts a temporary service on 7163 and uses a fresh fictional folder, real VS Code buffers, the native diff editor and a live CPU model. It scripts the sidebar messages, including answers to confirmation questions. It checks streaming chat, selection, resume, citations, conflicts, reviewed changes and a linked SQL draft. Only the isolated test profile skips the trust prompt for the fixed fixture.
 
 The independent bridge tests need Windows SAPI with an English voice and both staged English models under the repository's `assets\models\speech`. They synthesise audio in memory and run real CPU transcription. The `-Speech` profile leaves port 7164 unused, disables automatic startup and scripts the sidebar controller with simulated microphone events. Neither test records your microphone. For a live check, dictate “Explain the inventory report”, finish, confirm the editable transcript appears without a chat turn, then cancel a second take and verify the prompt is unchanged.

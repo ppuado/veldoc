@@ -68,7 +68,19 @@ input[type=checkbox]{width:auto}
 #template{font-size:12px}
 #mode{width:auto;font-size:12px}
 #draftTitle{color:var(--accent)}
+#decision{margin:0 12px 12px;border:1px solid var(--vscode-focusBorder);border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:9px;max-height:76vh;min-height:0;background:var(--vscode-editorWidget-background)}
+#decisionBody{min-height:0;overflow:auto;scrollbar-gutter:stable}
+#decisionTitle{outline:none}
+#decisionDetail{white-space:pre-wrap;user-select:text}
+#choices{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+#decision button{white-space:normal;overflow-wrap:anywhere;padding:7px 9px}
+#choices button{flex-direction:column;align-items:stretch;text-align:left;gap:2px}
+#choices button:hover,#choices button:focus-visible{border-color:var(--vscode-focusBorder)}
+#decision label{display:block;margin-bottom:8px}
+#decision input{margin-top:4px}
+#decisionActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px}
 @media(max-height:400px){body{overflow:auto}#empty,#turns,#draftPane,footer{flex-shrink:0;max-height:none;min-height:max-content}}
+@media(max-height:400px){body:has(#decision:not([hidden])) #turns{display:none}#decision{max-height:none;flex-shrink:0}#decisionBody{overflow:visible}}
 </style>
 </head>
 <body>
@@ -113,6 +125,21 @@ input[type=checkbox]{width:auto}
 <label id="draftText">Markdown<textarea id="text" maxlength="65536"></textarea></label>
 <p id="diffNote" hidden>Check the saved and proposed versions in the editor. Only Apply writes to disk.</p>
 </section>
+<section id="decision" hidden aria-labelledby="decisionTitle">
+<div id="decisionBody">
+<h2 id="decisionTitle" tabindex="-1"></h2>
+<p id="decisionDetail"></p>
+<label id="searchLabel" hidden>Filter chats<input id="chatFilter" type="search" autocomplete="off"></label>
+<label id="confirmLabel" hidden>Type <strong id="expectedPath"></strong> exactly to confirm removal
+<input id="confirmPath" autocomplete="off" spellcheck="false"></label>
+<div id="choices"></div>
+<small id="noMatches" hidden>No matching chats</small>
+</div>
+<div id="decisionActions">
+<button class="secondary" id="dismiss">Cancel</button>
+<button class="primary" id="confirm" hidden></button>
+</div>
+</section>
 <footer>
 <div class="row" id="activity" hidden><span id="phase" class="grow">Working…</span><time id="elapsed"></time></div>
 <div id="status" role="status"></div>
@@ -156,6 +183,7 @@ const host=acquireVsCodeApi()
 const el=id=>document.getElementById(id)
 const post=(action,data={})=>host.postMessage({action,...data})
 let connected=false,active,access,content,reviewId,locked=false,editing=false,busy=false,voice=false,timer,capable=false,cancellable=false,templates=[]
+let pending,restoreFocus=false
 function showTemplate() {
     const name=active?.name?.toLowerCase()
     const item=templates.find(t=>t.id===el('template').value) ||
@@ -166,18 +194,21 @@ function showTemplate() {
     el('template').options[0].textContent=item&&!el('template').value?'Auto · '+item.name:'Automatic template'
 }
 function refresh(){
-    el('setup').hidden=connected
+    el('setup').hidden=connected||!!pending
+    el('decision').hidden=!pending
+    document.querySelector('footer').hidden=!!pending
     el('compose').hidden=editing
     el('status').hidden=!connected
     for(const id of ['language','options','mode'])el(id).hidden=!connected
     el('turns').hidden=!connected||editing||!content?.items.length
-    el('empty').hidden=!connected||editing||!!content?.items.length
+    el('empty').hidden=!connected||editing||!!content?.items.length||!!pending
     el('editorActions').hidden=el('draftPane').hidden=!editing
     for(const id of ['apply','diff','revise','diffNote'])el(id).hidden=!reviewId
     el('reload').hidden=!locked
     el('fileLabel').hidden=locked||!!reviewId
     el('review').hidden=el('draftText').hidden=!!reviewId
-    for(const node of document.querySelectorAll('button,input,select,textarea'))node.disabled=busy||voice
+    for(const node of document.querySelectorAll('button,input,select,textarea'))
+        if(!node.closest('#decision'))node.disabled=busy||voice
     for(const id of ['new','resume','browser','refresh'])el(id).disabled=busy||voice||editing||(id!=='refresh'&&!connected)
     el('cancel').hidden=!(voice||cancellable)
     el('cancel').disabled=false
@@ -225,7 +256,7 @@ function progress(){
     clearInterval(timer)
     el('activity').hidden=!(voice||busy)
     el('activity').classList.toggle('recording',voice==='recording')
-    if(voice||busy){
+    if(!pending&&(voice||busy)){
         const start=Date.now()
         const phases={starting:'Starting microphone…',recording:'Recording',transcribing:'Transcribing locally…'}
         el('phase').textContent=phases[voice] || (cancellable?'Generating locally':'Working…')
@@ -235,6 +266,61 @@ function progress(){
     }
 }
 for(const button of document.querySelectorAll('button')) button.onclick=()=>post(button.id)
+function showQuestion(question){
+    if(question && question.id===pending?.id)return
+    pending=question
+    el('choices').replaceChildren()
+    el('chatFilter').value=el('confirmPath').value=''
+    el('noMatches').hidden=true
+    progress()
+    refresh()
+    if(!question){restoreFocus=true;return}
+    const {title,detail,options,filter,confirmPath}=question
+    const confirm=el('confirm')
+    const single=options.length===1&&!filter
+    el('decisionTitle').textContent=title
+    el('decisionDetail').textContent=detail
+    el('decisionDetail').hidden=!detail
+    el('searchLabel').hidden=!filter
+    el('confirmLabel').hidden=!confirmPath
+    el('expectedPath').textContent=confirmPath||''
+    confirm.hidden=!single
+    confirm.textContent=single?options[0].label:''
+    confirm.disabled=!!confirmPath
+    el('confirmPath').oninput=()=>{confirm.disabled=el('confirmPath').value!==confirmPath}
+    if(!single)options.forEach(({label,description},index)=>{
+        const button=document.createElement('button')
+        button.className='secondary'
+        const name=document.createElement('strong'),note=document.createElement('small')
+        name.textContent=label
+        note.textContent=description
+        button.append(name,note)
+        button.onclick=()=>answer(index)
+        el('choices').append(button)
+    })
+    el('decisionBody').scrollTop=0
+    el('decisionTitle').focus()
+    el('decision').scrollIntoView({block:'nearest'})
+}
+function answer(index){
+    if(!pending || pending.sent)return
+    pending.sent=true
+    post('answer',{id:pending.id,index,confirmPath:pending.confirmPath?el('confirmPath').value:undefined})
+}
+el('dismiss').onclick=()=>answer(null)
+el('confirm').onclick=()=>answer(0)
+el('chatFilter').oninput=()=>{
+    const query=el('chatFilter').value.trim().toLocaleLowerCase()
+    let matches=0
+    for(const button of el('choices').children){
+        button.hidden=!button.textContent.toLocaleLowerCase().includes(query)
+        if(!button.hidden)matches++
+    }
+    el('noMatches').hidden=!!matches
+}
+document.addEventListener('keydown',event=>{
+    if(pending&&event.key==='Escape'&&!event.isComposing){event.preventDefault();answer(null)}
+})
 el('finish').onclick=()=>{el('finish').disabled=true;post('finish')}
 el('mode').onchange=()=>{refresh();showTemplate()}
 el('speech').onchange=()=>post('speech',{id:el('speech').value})
@@ -311,6 +397,7 @@ window.addEventListener('message',({data:m})=>{
     }
     if(m.content)render(m)
     if(m.busy!==undefined){busy=m.busy;cancellable=!!m.cancellable;if(busy)el('status').textContent='';progress()}
+    if('question' in m)showQuestion(m.question)
     if(m.mic!==undefined)capable=m.mic
     if(m.speechModel)el('mic').title='Dictate locally with '+m.speechModel
     if(m.speechChoices){
@@ -361,6 +448,10 @@ window.addEventListener('message',({data:m})=>{
     if(m.latest!==undefined){el('latest').hidden=false;el('saved').textContent=m.latest}
     refresh()
     if(m.dictating===false)el('prompt').focus()
+    if(m.busy===false&&restoreFocus){
+        restoreFocus=false
+        el(connected?'prompt':'register').focus()
+    }
 })
 post('ready')
 </script>

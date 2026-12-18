@@ -2,7 +2,7 @@ const fs=require('fs'),profile=fs.mkdtempSync(require('os').tmpdir()+'/chat-')
 const fileActions=process.argv[2]==='--files'
 const harness=process.argv[2]==='--harness'
 const overview=process.argv[2]==='--overview'
-const fixture=fileActions||harness||overview?null:process.argv[2]
+const fixture=fileActions||harness||overview||process.argv[2]==='--panel'?null:process.argv[2]
 const child=require('child_process').spawn(process.env.ProgramFiles+'\\Google\\Chrome\\Application\\chrome.exe',
 ['--headless','--disable-background-networking','--disable-sync','--disable-extensions','--no-first-run','--no-default-browser-check','--no-proxy-server','--auth-server-allowlist=localhost','--remote-debugging-port=0','--user-data-dir='+profile,
  ...(fixture?['--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+fixture]:[]),'about:blank'],{stdio:'ignore',windowsHide:true})
@@ -32,6 +32,7 @@ async function run(){
  const wait=async (expr,n=100)=>{for(let i=0;i<n;i++){if(await evaluate(expr))return;await sleep(300)}throw Error('Timed out: '+expr+' '+await evaluate("document.title+' '+document.getElementById('status')?.textContent"))}
 
 
+ if(process.argv[2]==='--panel')return require('../VSCode/test/panel')({call,evaluate,wait})
  const go=async page=>{await call('Page.navigate',{url:'https://localhost:7151/'+page});await wait("document.readyState==='complete' && typeof inventory!=='undefined' && inventory?.models && (typeof request==='undefined'||!request)")}
  const assertion=async (expr)=>{if(!await evaluate(expr))throw Error(expr+" failed "+await evaluate("el('status').textContent"))}
  const choose=async value=>{await evaluate("el('languageChoice').value="+JSON.stringify(value)+";el('languageChoice').dispatchEvent(new Event('change'))");await wait("!el('languageChoice').disabled");await assertion("el('languageChoice').value==="+JSON.stringify(value))}

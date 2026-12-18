@@ -4,26 +4,14 @@ const fs=require('node:fs')
 const path=require('node:path')
 
 // Exercise the packaged panel controller with real editor buffers and API calls.
-// Only the webview message transport and saved-chat picker are scripted.
+// Only the webview message transport is scripted.
 module.exports=async function workflow(extension,editor) {
     const root=vscode.workspace.workspaceFolders[0].uri.fsPath
     assert.equal(root.toLowerCase(),process.env.VELDOC_FIXTURE.toLowerCase())
     const file=path.join(root,'docs','overview.md')
     const text=()=>fs.readFileSync(file,'utf8')
     assert.equal(text(),'# Original')
-    let receive
-    const replies=[]
-    const view={
-        showQuickPick:async list=>list[0]
-    }
-    async function send(action,body={}) {
-        replies.length=0
-        await receive({action,...body})
-        return Object.assign({},...replies)
-    }
-    const {Session}=extension.exports
-    const session=new Session({webview:{postMessage:m=>replies.push(m)}},view)
-    receive=m=>session.receive(m)
+    const {session,send,choose,messages:replies}=require('./sidebar')(extension.exports.Session)
     await vscode.window.showTextDocument(editor.document)
     editor.selection=new vscode.Selection(0,0,0,6)
     const state=await send('ready')
@@ -38,14 +26,18 @@ module.exports=async function workflow(extension,editor) {
     assert.ok(answer.content.items[0].text.includes('SELECT'))
     assert.match(answer.handoff,/^https:\/\/localhost:\d+\/#root=[a-f0-9]{32}&chat=[a-f0-9-]{36}$/)
     await send('new')
+    choose(0)
     const resumed=await send('resume')
+    assert.equal(resumed.question.filter,true)
     assert.equal(resumed.handoff,answer.handoff)
     assert.ok(resumed.content.items[0].sources.includes('Report.sql'))
     await send('source',{name:'Report.sql',index:0})
     assert.equal(vscode.window.activeTextEditor.document.uri.fsPath,editor.document.uri.fsPath)
     const trace=await send('ask',{text:'/trace Quantity',investigate:true,references:[]})
     assert.match(trace.content.items.at(-1).answer,/Report\.sql:1/)
+    choose(0)
     const overview=await send('ask',{text:'Create new Markdown file in docs, call it OverviewGuide, and give me an overview of this repository.'})
+    assert.equal(overview.question.options[0].label,'One self-contained document')
     assert.equal(overview.content.items.at(-1).draftPath,'docs/OverviewGuide.md',overview.status)
     assert.ok(replies.some(r=>r.partial?.includes('Analysing')))
     assert.match(overview.content.items.at(-1).answer,/Report\.sql#L1/)
@@ -54,7 +46,7 @@ module.exports=async function workflow(extension,editor) {
     assert.ok(editable.draft.text.trim().length && !editable.draft.locked)
     assert.equal(fs.existsSync(path.join(root,'docs','OverviewGuide.md')),false)
     await send('discard')
-    view.showQuickPick=async list=>list[1]
+    choose(1)
     const linked=await send('ask',{text:'Write docs/Linked.md with an overview of this repository.'})
     const guide=linked.content.items.at(-1)
     assert.match(guide.draftPath,/^docs\/Linked-Guide-\d+\.md$/)
@@ -63,7 +55,7 @@ module.exports=async function workflow(extension,editor) {
     const opened=await send('openDraft',{index:linked.content.items.length-1})
     assert.equal(opened.draft.text,guide.answer)
     await send('discard')
-    view.showQuickPick=async()=>undefined
+    choose(null)
     const cancelled=await send('ask',{text:'Write docs/Another.md with an overview of this repository.'})
     assert.match(cancelled.content.items.at(-1).answer,/cancelled/)
     const doc=await vscode.workspace.openTextDocument(file)
@@ -107,10 +99,10 @@ module.exports=async function workflow(extension,editor) {
     assert.ok(generated.draft.text.includes('../Report.sql'))
     assert.equal(fs.existsSync(path.join(root,'docs','Report.md')),false)
     await send('discard')
-    view.showWarningMessage=async()=>undefined
+    choose(null)
     await send('ask',{text:'Create a folder under docs called Guides'})
     assert.ok(!fs.existsSync(path.join(root,'docs','Guides')))
-    view.showWarningMessage=async()=> 'Apply'
+    choose(0)
     await send('ask',{text:'Create folder docs/Guides'})
     assert.ok(fs.existsSync(path.join(root,'docs','Guides')))
     const starter=await send('ask',{text:'Create file docs/Guides/Sample.md'})
@@ -118,14 +110,17 @@ module.exports=async function workflow(extension,editor) {
     const pending=await send('review',{name:starter.draft.name,text:starter.draft.text})
     await send('apply',{id:pending.review.id})
     const moved=path.join(root,'docs','Next','New.md')
-    await send('ask',{text:'Move docs/Guides/Sample.md to docs/Next/New.md'})
+    choose(0)
+    const move=await send('ask',{text:'Move docs/Guides/Sample.md to docs/Next/New.md'})
+    assert.ok(move.question.detail.includes('docs/Next/New.md'))
     assert.ok(fs.existsSync(moved))
     await send('ask',{text:'Open docs/Next/New.md'})
     assert.equal(vscode.window.activeTextEditor.document.uri.fsPath,moved)
-    view.showInputBox=async()=>undefined
-    await send('ask',{text:'Delete docs/Next/New.md'})
+    choose(null)
+    const cancelledTrash=await send('ask',{text:'Delete docs/Next/New.md'})
+    assert.equal(cancelledTrash.question.confirmPath,'docs/Next/New.md')
     assert.ok(fs.existsSync(moved))
-    view.showInputBox=async()=>'docs/Next/New.md'
+    choose(0,'docs/Next/New.md')
     await send('ask',{text:'Delete docs/Next/New.md'})
     assert.ok(!fs.existsSync(moved))
     const trash=path.join(root,'.codeassistant','trash')

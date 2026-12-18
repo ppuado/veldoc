@@ -5,8 +5,7 @@ using System.Text.Json;
 public record AssetFile(string Name, long Size, string Sha256);
 public record Asset(string Id, string Name, string Purpose, string Directory, string? Legacy, AssetFile[] Files,
     string Source, string Revision, string? Family, string? Format, string? Description, string? License,
-    string? Template, int Context, string[]? Providers, string[]? Dependencies, long MinimumBufferBytes = 0,
-    string[]? RequiredFiles = null,long EstimatedBytes = 0);
+    string? Template, int Context, string[]? Providers, string[]? Dependencies, long MinimumBufferBytes = 0);
 public record Generation(double Temperature = 0, double TopP = .9, int TopK = 40, int MaxTokens = 512,
     int Context = 4096, double RepetitionPenalty = 1.05);
 public record Selection(string Language = "Phi4Mini", string Provider = "cpu", string Speech = "WhisperBaseEn",
@@ -41,7 +40,7 @@ public sealed class ModelRegistry
         BrowserAllowed = options.GetValue<bool>("AllowBrowserInference");
         Idle = TimeSpan.FromMinutes(Math.Clamp(options.GetValue("IdleMinutes",5),1,120));
         using var stream = typeof(Site).Assembly.GetManifestResourceStream("models.json")!;
-        catalog = JsonSerializer.Deserialize<Asset[]>(stream,JsonSerializerOptions.Web)!.Select(Staged).ToArray();
+        catalog = JsonSerializer.Deserialize<Asset[]>(stream,JsonSerializerOptions.Web)!;
         if (settingsPath == null) return;
         var key = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(settings.Owner)));
         preferences = Path.Combine(Path.GetDirectoryName(settingsPath)!,key + ".models.json");
@@ -52,30 +51,6 @@ public sealed class ModelRegistry
             if (selected != null) Defaults = Validate(selected);
         }
         catch (Exception e) when (e is JsonException or Failure or IOException or UnauthorizedAccessException) { }
-    }
-
-    sealed record Receipt(string Id,string Revision,AssetFile[] Files);
-
-    // The trusted provisioning step writes the checksums beside the weights.
-    // Only the embedded catalogue supplies paths, providers, templates and model revisions.
-    Asset Staged(Asset model)
-    {
-        if(model.RequiredFiles is not {Length:>0} names) return model;
-        try
-        {
-            var info=new FileInfo(Path.Combine(Folder(model),"checksums.json"));
-            if(!info.Exists || info.Length is <1 or >65536 || info.LinkTarget!=null) return model;
-            var receipt=JsonSerializer.Deserialize<Receipt>(File.ReadAllBytes(info.FullName),JsonSerializerOptions.Web);
-            if(receipt?.Id!=model.Id || receipt.Revision!=model.Revision || receipt.Files?.Length!=names.Length)
-                return model;
-            foreach(var name in names)
-            {
-                if(receipt.Files.Count(f=>f?.Name==name && f.Size is >0 and <=4294967296 &&
-                    f.Sha256 is {Length:64} && f.Sha256.All(char.IsAsciiHexDigit))!=1) return model;
-            }
-            return model with {Files=receipt.Files};
-        }
-        catch(Exception e) when(e is JsonException or IOException or UnauthorizedAccessException) {return model;}
     }
 
     public Asset Get(string id) => catalog.FirstOrDefault(m => m.Id == id) ?? throw new Failure(400);
@@ -143,8 +118,7 @@ public sealed class ModelRegistry
     public AssetState Inspect(Asset model, bool verify = false, CancellationToken token = default)
     {
         List<string> issues = [];
-        if(model.RequiredFiles!=null && model.Files.Length==0)
-            issues.Add("Missing or invalid "+model.Directory+"/checksums.json. Stage the complete folder and restart the server.");
+        if(model.Files.Length==0) issues.Add("Missing file list for "+model.Id);
         bool valid = true, missingRuntime = false, invalid = false;
         long installed = 0;
         foreach (var part in Parts(model))
@@ -167,7 +141,7 @@ public sealed class ModelRegistry
         }
         var status = invalid ? "Validation failed" : missingRuntime ? "Runtime dependency missing" :
             issues.Count > 0 ? "Model files missing" : valid ? "SHA256 verified" : "Size checked";
-        return new(model,status,issues.ToArray(),model.Files.Length==0 ? model.EstimatedBytes : model.Files.Sum(f => f.Size),
+        return new(model,status,issues.ToArray(),model.Files.Sum(f => f.Size),
             model.Purpose != "browser" || BrowserAllowed,installed,Parts(model).Select(Folder).ToArray(),
             Parts(model).Where(a=>a.Purpose=="runtime").Select(a=>a.Name+" "+a.Revision).ToArray());
     }

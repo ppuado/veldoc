@@ -6,7 +6,7 @@ Use PowerShell 7.4 or later in the folder containing CodeAssistant.slnx. One for
 
 If the download has finished, keep the files. The script resumes partial files and checks the pinned manifest. Use the current project scripts or regenerate any older standalone downloader. The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. For a connection check add `-TestConnection`. NuGet restore is separate and needs a populated cache or an approved feed with its own proxy configuration.
 
-For the optional CPU models, follow [selective staging](Harness.md#optional-server-cpu-models-for-vs-code). Replace `-Include7B` below with `-Model Qwen3_4B`, `-Model Granite41_3B` or `-Model Qwen3_1_7B` to stage and verify only that server model. Run the starter command separately if you also need browser dictation.
+For the optional CPU models, follow [selective staging](Harness.md#optional-server-cpu-models-for-vs-code). Replace `-Include7B` below with `-Model Qwen3_4B`, `-Model Granite41_3B`, `-Model Qwen25_1_5B` or `-Model Qwen3_1_7B` to stage and verify only that server model. Run the starter command separately if you also need browser dictation.
 
 ~~~powershell
 .\scripts\Get-VelDocAssets.ps1 -Include7B

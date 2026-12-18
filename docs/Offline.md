@@ -2,7 +2,7 @@
 
 ## Provision on the laptop
 
-For one or more VM models follow [selective staging](Harness.md#optional-server-cpu-models-for-vs-code). Use `-Model Qwen3_4B,Granite41_3B,Qwen3_1_7B` for all three optional profiles. The commands below explicitly select the entire catalogue. Use PowerShell 7.4 or later and tar.exe. The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. No application startup or normal web request downloads external assets.
+For one or more VM models follow [selective staging](Harness.md#optional-server-cpu-models-for-vs-code). Use `-Model Qwen3_4B,Granite41_3B,Qwen3_1_7B,Qwen25_1_5B` for all four optional profiles. The commands below explicitly select the entire catalogue. Use PowerShell 7.4 or later and tar.exe. The downloader follows Windows proxy settings for each HTTPS request, including redirects. If Windows has no proxy or returns a bypass for that host, it connects directly. A failure through a configured proxy stops the request. No application startup or normal web request downloads external assets.
 
 ~~~powershell
 .\scripts\Download-Assets.ps1 -All
@@ -10,7 +10,7 @@ For one or more VM models follow [selective staging](Harness.md#optional-server-
 .\scripts\Export-Assets.ps1 -All -Destination ..\Transfer
 ~~~
 
-Allow at least 30 GiB of free disk space for all groups and additional space on the transfer drive. The original seven packages plus runtimes occupy about 19.8 GB. The three optional server packages add about 7.1 GB. Qwen shares Q4 weights between browser providers. Phi uses distinct WASM and WebGPU packages. Your local installation uses `assets\models` and `assets\runtimes`. Keep `assets\manifests\models.json` in source control. Only the manifest belongs in Git.
+Allow at least 35 GiB of free disk space for all groups and additional space on the transfer drive. The original seven packages plus runtimes occupy about 19.8 GB. The four optional server packages add about 9.0 GB. Qwen shares Q4 weights between browser providers. Phi uses distinct WASM and WebGPU packages. Your local installation uses `assets\models` and `assets\runtimes`. Keep `assets\manifests\models.json` in source control. Only the manifest belongs in Git.
 
 Optional commands for planning and selective installs follow.
 
@@ -30,9 +30,9 @@ Optional commands for planning and selective installs follow.
 
 Without arguments, Test and Export retain the original seven models and runtimes. Use -All to include the optional profiles. For a subset use `-Model` with the same IDs for download, verification and export. Runtime dependencies follow each selection. Use `-AssetRoot` or `CodeAssistant__AssetRoot` for a different directory. Provisioning checks existing files, including compatible profile downloads under `%LOCALAPPDATA%\CodeAssistant\assets` and hash-identical assets in other model directories. It can hard-link verified large profile weights on the same volume to avoid duplicate storage. Treat these files as immutable. Export creates independent copies.
 
-The [catalogue](../assets/manifests/models.json) pins the origin, full commit and required names. For the three optional profiles the first download resolves the immutable Hugging Face tree using the same automatic Windows routing as the files. The downloader checks LFS lengths and SHA256 digests, verifies small Git objects against their blob IDs, and saves SHA256 digests in a revision-specific `checksums.json` inside each model directory. The server only accepts the embedded file list and revision. Treat the receipt and staged files as trusted deployment inputs. Keep the server's asset directory read-only to other users. If the receipt is damaged, stage again to a new destination, or use `-DownloadOnly` on the laptop to refresh the entire selected package. No metadata lookup occurs during offline verification or startup.
+The [catalogue](../assets/manifests/models.json) pins the origin, revision, file names, lengths and SHA256 hashes for every profile. Installation and verification read the same list and never resolve a moving branch. The application server checks the embedded hashes before loading the model. Keep the assets read-only to other users. The previous optional model checksums.json files are no longer required. No separate metadata request is needed.
 
-The original groups have SHA256 digests and lengths embedded in the catalogue. JavaScript packages use SHA512-checked registry archives and SHA256 checks on unpacked files. `-DryRun` or `-WhatIf` inspects without changing files. `-Force` requests replacement downloads at the pinned revision. Press Ctrl+C to interrupt and rerun to resume partial downloads. Incomplete files stay separate until verified. If the origin cannot resume a transfer the script retries it from the beginning. A failed check or download reports the component and exits with an error. Valid, missing and invalid counts describe the initial state. Installed and transferred bytes describe the result. Retain upstream licences and notices.
+JavaScript packages use SHA512-checked registry archives and SHA256 checks on unpacked files. `-DryRun` or `-WhatIf` inspects without changing files. `-Force` requests replacement downloads at the pinned revision. Press Ctrl+C to interrupt and rerun to resume partial downloads. Incomplete files stay separate until verified. If the origin cannot resume a transfer the script retries it from the beginning. A failed check or download reports the component and exits with an error. Valid, missing and invalid counts describe the initial state. Installed and transferred bytes describe the result. Retain upstream licences and notices.
 
 | Group | Runtime and format | Evidence |
 | --- | --- | --- |

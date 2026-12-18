@@ -40,10 +40,9 @@ function assertClean(root,file) {
 }
 
 class Session {
-    constructor(panel,view=ui,localSpeech=speech) {
+    constructor(panel,localSpeech=speech) {
         this.speech=localSpeech
         this.panel=panel
-        this.view=view
         this.threads=new Map()
         this.thread=fresh()
         this.send=message=>{if(!this.closed) panel.webview.postMessage(message)}
@@ -66,7 +65,11 @@ class Session {
             workspace.onDidChangeTextDocument(e=>{if(e.document===ui.activeTextEditor?.document) observe()}),
             workspace.onDidChangeWorkspaceFolders(observe),
             panel.onDidChangeVisibility(()=>{
-                if(panel.visible) {this.schedule(true);this.detectMic()}
+                if(panel.visible) {
+                    if(this.pending) this.send({question:this.pending.question})
+                    this.schedule(true)
+                    this.detectMic()
+                }
                 else this.voice?.abort()
             }),
             panel.webview.onDidReceiveMessage(m=>this.receive(m)))
@@ -79,6 +82,7 @@ class Session {
         clearTimeout(this.timer)
         clearInterval(this.poll)
         this.abort?.abort()
+        this.finishQuestion()
         this.voice?.abort()
         for (const item of this.disposables) item.dispose()
         this.discard().catch(()=>{})
@@ -171,13 +175,34 @@ class Session {
             this.send({connected:false,service:origin,status:(matched||registered?'Registered, but the repository could not load. ':'')+error.message})
         }
     }
+    choose(title,detail,options,extra={}) {
+        if (this.closed || this.abort?.signal.aborted) return
+        const question={id:randomUUID(),title,detail,options,...extra}
+        return new Promise(resolve=>{
+            this.pending={question,resolve}
+            this.send({question})
+        })
+    }
+    finishQuestion(answer) {
+        if (!this.pending) return
+        const {question,resolve}=this.pending
+        if (answer) {
+            if (answer.id!==question.id) return
+            if (answer.index===null) answer=undefined
+            else if (!Number.isInteger(answer.index) || !question.options[answer.index] ||
+                (question.confirmPath && answer.confirmPath!==question.confirmPath)) return
+        }
+        this.pending=null
+        this.send({question:null})
+        resolve(answer)
+    }
     async authorize(outside) {
         const root=activeRoot()
         if (root.uri.toString()!==this.root?.uri.toString()) throw new Error('Folder changed. Refresh first.')
         const label=outside?'Enable existing Markdown updates':'Register and enable docs'
         const message='Allow CodeAssistant to read '+root.uri.fsPath+', save protected chats, create folders and create, update, move or send Markdown to recoverable trash under docs'+
             (outside?', and update existing Markdown elsewhere in this folder?':'?')+' Every document write requires review and Apply.'
-        if (await this.view.showWarningMessage(message,{modal:true},label)!==label) {
+        if (!await this.choose(outside?'Extend Markdown permissions?':'Register this folder?',message,[{label}])) {
             this.send({status:'Registration cancelled. No permissions changed.'})
             return false
         }
@@ -248,10 +273,10 @@ class Session {
         this.send({draft:{name,text:result.text,locked:!!existing},status:'Draft ready. Review before applying.'})
     }
     async overview(turn,reply,context,started) {
-        const choice=await this.view.showQuickPick([
-            {label:'One self-contained document',description:reply.newPath,layout:'single'},
-            {label:'Overview with linked guides',description:'Review each file separately',layout:'linked'}
-        ],{title:'How should this repository be documented?',placeHolder:this.root.name+' · Escape to cancel'})
+        const choice=await this.choose('How should I document this repository?',this.root.name+' · '+reply.newPath,[
+            {label:'One self-contained document',description:'Keep the overview and all details in one Markdown file.'},
+            {label:'Overview with linked guides',description:'Split the details into separate files. Review each draft individually.'}
+        ])
         if (!choice) {
             turn.answer='Overview cancelled. No draft created.'
             return
@@ -259,7 +284,7 @@ class Session {
         if (activeRoot().uri.toString()!==this.root.uri.toString()) throw new Error('Folder changed. Refresh first.')
         const {signal}=this.abort
         const result=await api(this.base+'overview/stream','POST',{
-            destination:reply.newPath,layout:choice.layout,
+            destination:reply.newPath,layout:choice.index===0?'single':'linked',
             instructions:turn.text.split('\nSelected lines ')[0],context
         },signal,partial=>this.send({partial}))
         signal.throwIfAborted()
@@ -361,16 +386,14 @@ class Session {
             review.from && review.text!==review.before && 'Update the relative source link.\n'+
                 review.before.split('\n')[0]+'\n→ '+review.text.split('\n')[0]].filter(Boolean).join('\n')
         const trash=review.operation==='trash'
-        const choice=await this.view.showWarningMessage(trash?'Move Markdown to recoverable trash?':review.from?'Move Markdown file?':'Create folder?',
-            {modal:true,detail},'Apply')
-        const confirmPath=trash && choice==='Apply' ? await this.view.showInputBox({
-            prompt:'Type '+review.from+' to confirm removal. Escape cancels.',
-            validateInput:value=>value===review.from?null:'Enter the exact source path.'}):undefined
+        const choice=await this.choose(trash?'Move Markdown to recoverable trash?':review.from?'Move Markdown file?':'Create folder?',
+            detail,[{label:'Apply'}],trash?{confirmPath:review.from}:{})
+        const confirmPath=trash?choice?.confirmPath:undefined
         const result=text=>{
             this.content.items.push({kind:'result',repository:this.access.id,text})
             this.send({status:text})
         }
-        if(choice!=='Apply'||(trash && confirmPath!==review.from)||this.abort.signal.aborted||this.closed) {
+        if(!choice||(trash && confirmPath!==review.from)||this.abort.signal.aborted||this.closed) {
             await api(url,'DELETE')
             return result('Review discarded. No changes made.')
         }
@@ -452,11 +475,15 @@ class Session {
     }
     async resume() {
         const chats=await api('chats')
-        const pick=await this.view.showQuickPick(chats.map(c=>({label:c.title,description:new Date(c.saved).toLocaleString(),chat:c})),
-            {placeHolder:'Resume a saved CodeAssistant chat'})
+        if (!chats.length) return this.send({status:'No saved chats yet.'})
+        const pick=await this.choose('Resume a saved chat','',chats.map(c=>({
+            label:c.title||'Untitled chat',description:new Date(c.saved).toLocaleString()
+        })),{filter:true})
         if(!pick)return
-        const loaded=await api('chats/'+pick.chat.id)
-        this.thread.saved={...pick.chat,revision:loaded.content.revision}
+        if(activeRoot().uri.toString()!==this.root.uri.toString()) throw new Error('Folder changed. Refresh first.')
+        const chat=chats[pick.index]
+        const loaded=await api('chats/'+chat.id)
+        this.thread.saved={...chat,revision:loaded.content.revision}
         this.thread.content=loaded.content
         if(this.content.items.at(-1).repository!==this.access.id)
             this.content.items.push({kind:'folder',repository:this.access.id,text:''})
@@ -486,7 +513,9 @@ class Session {
         }
     }
     async receive(m) {
-        if (m.action==='cancel') {this.abort?.abort();this.voice?.abort();return}
+        if (m.action==='answer') return this.finishQuestion(m)
+        if (m.action==='ready' && this.pending) return this.send({busy:true,question:this.pending.question})
+        if (m.action==='cancel') {this.abort?.abort();this.voice?.abort();this.finishQuestion();return}
         if (m.action==='finish') {this.voice?.finish?.();return}
         if (this.busy || this.voice || this.closed) return
         if (m.action==='ready'||m.action==='refresh') {

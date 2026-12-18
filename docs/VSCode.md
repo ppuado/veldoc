@@ -9,7 +9,7 @@ Open the checkout containing CodeAssistant.slnx. Run PowerShell from that folder
 **Prebuilt transfer** — use the VSIX prepared with the server from the same revision. This avoids NuGet restore on the restricted machine.
 
 ~~~powershell
-.\VSCode\Install-Extension.ps1 -Package ..\Pilot\CodeAssistant-0.5.0.vsix -RegisterSpeech
+.\VSCode\Install-Extension.ps1 -Package ..\Pilot\CodeAssistant-0.5.1.vsix -RegisterSpeech
 ~~~
 
 **Build locally** — requires the .NET 10 SDK and access to approved NuGet packages for the separate bridge. Building the main solution alone does not build the extension.
@@ -24,7 +24,7 @@ If `code.cmd` is unavailable, use **Extensions → … → Install from VSIX** i
 
 ## Check the connection
 
-1. Reload the window with **Ctrl+Shift+P → Developer: Reload Window**. In Extensions verify **CodeAssistant 0.5.0** is enabled.
+1. Reload the window with **Ctrl+Shift+P → Developer: Reload Window**. In Extensions verify **CodeAssistant 0.5.1** is enabled.
 2. Choose **File → Open Folder** and open **Sample\Inventory** inside the checkout. Use the trusted local sample. Opening the entire checkout selects a different root. For a multi-root workspace the active file selects the folder.
 3. Open **Report.sql**. Select the CodeAssistant icon in the editor title or the right sidebar. If hidden use **View → Appearance → Secondary Side Bar**.
 4. Run **CodeAssistant: Check Connection** from the Command Palette. Expect a connected status for Inventory. Check the folder path and CPU model in the sidebar.

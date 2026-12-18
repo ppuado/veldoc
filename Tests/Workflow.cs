@@ -149,14 +149,13 @@ public sealed class Workflow : IDisposable
     }
 
     [Fact]
-    public void OptionalCpuProfilesRequireExactReceiptsAndVerifiedFiles()
+    public void OptionalCpuProfilesHaveCompletePinnedFiles()
     {
         var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
             {["CodeAssistant:AssetRoot"]=root}).Build();
-        ModelRegistry Load()=>new(config,root,settings,null);
-        foreach(var id in new[]{"Qwen3_4B","Granite41_3B","Qwen3_1_7B"})
+        var registry=new ModelRegistry(config,root,settings,null);
+        foreach(var id in new[]{"Qwen3_4B","Granite41_3B","Qwen3_1_7B","Qwen25_1_5B"})
         {
-            var registry=Load();
             var profile=registry.Get(id);
             Assert.Equal("server",profile.Purpose);
             Assert.Equal("cpu",registry.Validate(new(id)).Provider);
@@ -164,29 +163,31 @@ public sealed class Workflow : IDisposable
             Assert.False(registry.Inspect(profile).Installed);
             Assert.EndsWith("/resolve/"+profile.Revision,profile.Source);
             Assert.Matches("^[a-f0-9]{40}$",profile.Revision);
+            Assert.Equal(new[]{"genai_config.json","model.onnx","model.onnx.data","tokenizer.json",
+                "tokenizer_config.json","chat_template.jinja"},profile.Files.Select(f=>f.Name));
+            Assert.All(profile.Files,file=>{
+                Assert.True(file.Size>0);
+                Assert.Matches("^[a-f0-9]{64}$",file.Sha256);
+            });
+            Assert.False(registry.Inspect(profile with {Files=[]}).Installed);
+            // A stale or forged receipt from the old downloader cannot override the embedded file hashes.
             var folder=Directory.CreateDirectory(registry.Folder(profile)).FullName;
-            var checks=Path.Combine(folder,"checksums.json");
-            var files=profile.RequiredFiles!.Select(name=>{
-                var bytes=Encoding.UTF8.GetBytes("fictional "+name);
-                File.WriteAllBytes(Path.Combine(folder,name),bytes);
-                return new AssetFile(name,bytes.Length,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
+            var files=profile.Files.Select(file=>{
+                var bytes=Encoding.UTF8.GetBytes("fictional "+file.Name);
+                File.WriteAllBytes(Path.Combine(folder,file.Name),bytes);
+                return new AssetFile(file.Name,bytes.Length,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
             }).ToArray();
-            void Stage(string revision,AssetFile[] list)=>File.WriteAllText(checks,
-                JsonSerializer.Serialize(new {id,revision,files=list},JsonSerializerOptions.Web));
-            bool Verified()
-            {
-                var staged=Load();
-                return staged.Inspect(staged.Get(id),true).Installed;
-            }
-            Stage("old",files);
-            Assert.False(Verified());
-            Stage(profile.Revision,[..files.Skip(1),files[0] with {Name="../another"}]);
-            Assert.False(Verified());
-            Stage(profile.Revision,files);
-            Assert.True(Verified());
+            File.WriteAllText(Path.Combine(folder,"checksums.json"),JsonSerializer.Serialize(
+                new {id,revision=profile.Revision,files},JsonSerializerOptions.Web));
+            var reopened=new ModelRegistry(config,root,settings,null);
+            Assert.False(reopened.Inspect(reopened.Get(id),true).Installed);
+            var fixture=profile with {Files=files};
+            Assert.True(registry.Inspect(fixture,true).Installed);
             File.WriteAllText(Path.Combine(folder,files[0].Name),new string('X',(int)files[0].Size));
-            Assert.False(Verified());
+            Assert.False(reopened.Inspect(fixture,true).Installed);
         }
+        Assert.NotEqual(registry.Get("QwenCoder1_5B").Directory,registry.Get("Qwen25_1_5B").Directory);
+        Assert.Equal("ChatML",registry.Get("Qwen25_1_5B").Template);
     }
 
     [Fact]

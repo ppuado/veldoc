@@ -17,7 +17,7 @@ module.exports=async function speechTest({Session}) {
             return {text:'Synthetic inventory instruction'}
         }
     }
-    const session=new Session(panel,undefined,mock)
+    const session=new Session(panel,mock)
     await session.detectMic()
     assert.equal(messages.at(-1).mic,false)
     const length=messages.length

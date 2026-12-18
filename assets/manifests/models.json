@@ -333,20 +333,42 @@
     "revision": "97d8690faf0cad28279dd10334a67c79f673a57f",
     "source": "https://huggingface.co/robinsmits/qwen3-4b-instruct-2507-onnx-int4/resolve/97d8690faf0cad28279dd10334a67c79f673a57f",
     "optional": true,
-    "estimatedBytes": 2570000000,
-    "requiredFiles": [
-      "genai_config.json",
-      "model.onnx",
-      "model.onnx.data",
-      "tokenizer.json",
-      "tokenizer_config.json",
-      "chat_template.jinja"
-    ],
-    "files": []
+    "files": [
+      {
+        "name": "genai_config.json",
+        "size": 1572,
+        "sha256": "27a08d97068a3a4b7ebf1c9f35b8e4410e188f1510c5c120db9eec8c1045c26f"
+      },
+      {
+        "name": "model.onnx",
+        "size": 424250,
+        "sha256": "7d8cde77a77dc9743be3050a2a7553d70f6488028fb7d94c0524e6869de656c0"
+      },
+      {
+        "name": "model.onnx.data",
+        "size": 2551480320,
+        "sha256": "0562b2ddc15a9b812496bb709f72402c44fc8fbf2e8bc9f8f8ec25864a1411be"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 5644,
+        "sha256": "e1ff43043fd7fbe07a7656d301d3c59352984be693c69c4becd4b670f52a374b"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 2690,
+        "sha256": "0ab115e84509e86db2bb05a63edf63778ae7fe624972cdfa982b1e59053d6710"
+      }
+    ]
   },
   {
     "id": "Granite41_3B",
-    "name": "Granite 4.1 3B",
+    "name": "IBM Granite 4.1 3B",
     "description": "Functional summaries and structured tool requests",
     "purpose": "server",
     "family": "Granite",
@@ -362,16 +384,38 @@
     "revision": "960bf053f3a36171a55c65ee1a2914af503bc7c8",
     "source": "https://huggingface.co/MiCkSoftware/Granite-4.1-3b-Onnx-q4/resolve/960bf053f3a36171a55c65ee1a2914af503bc7c8",
     "optional": true,
-    "estimatedBytes": 2170000000,
-    "requiredFiles": [
-      "genai_config.json",
-      "model.onnx",
-      "model.onnx.data",
-      "tokenizer.json",
-      "tokenizer_config.json",
-      "chat_template.jinja"
-    ],
-    "files": []
+    "files": [
+      {
+        "name": "genai_config.json",
+        "size": 1479,
+        "sha256": "48b8205ebc6a39ac37df5c205d6870050bb40a375d547dcf3a07b73807b30844"
+      },
+      {
+        "name": "model.onnx",
+        "size": 321951,
+        "sha256": "c0797bcba7ff1e2f8a17a0e9e6b7512da9156b76fc5e1ba43c0087225a2034e0"
+      },
+      {
+        "name": "model.onnx.data",
+        "size": 2162360320,
+        "sha256": "c48012d047cc1b6d8a6135831d5893717de1fa8a24e2f78e22d93de24ffea317"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 7153434,
+        "sha256": "24665f2815ee47aba521e4710bfc52f8ca045a552ec3f60925cce5e0edecb657"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 358,
+        "sha256": "ead3d89bb8e8bbf69637cf9853cb6deb7e056f26293fe0c41247b775831298a4"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 6099,
+        "sha256": "fed2756d2d24e127b951dcf139d0b03ab7db8ef23a456128ebc9c2db4901d476"
+      }
+    ]
   },
   {
     "id": "Qwen3_1_7B",
@@ -391,16 +435,89 @@
     "revision": "efc1eb586f83050e1177dcd2fe20b1bca9206960",
     "source": "https://huggingface.co/dhirajzawar/Qwen3-1.7B-genai-int4/resolve/efc1eb586f83050e1177dcd2fe20b1bca9206960",
     "optional": true,
-    "estimatedBytes": 2350000000,
-    "requiredFiles": [
-      "genai_config.json",
-      "model.onnx",
-      "model.onnx.data",
-      "tokenizer.json",
-      "tokenizer_config.json",
-      "chat_template.jinja"
+    "files": [
+      {
+        "name": "genai_config.json",
+        "size": 1520,
+        "sha256": "d328d2ad4cbd7915eee3ad047eabfc562d8daf7307b202c1e6aaef4e8a236ba2"
+      },
+      {
+        "name": "model.onnx",
+        "size": 297562,
+        "sha256": "23942bfe75adac5d614d441c29acd205022b026a798043595437e603dbc95dd7"
+      },
+      {
+        "name": "model.onnx.data",
+        "size": 2341470208,
+        "sha256": "08e5fdf32c66b8d1dc530f878c887eede602e88d329cc7d0c4135f3a6fd4dca9"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11422650,
+        "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 664,
+        "sha256": "cdb13a71c5f262ebf0267af34fc287d91311d12d8c8b92e2b44081cd8c12aded"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 4168,
+        "sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8"
+      }
+    ]
+  },
+  {
+    "id": "Qwen25_1_5B",
+    "name": "Qwen2.5 1.5B Instruct",
+    "description": "Compact general-purpose chat and documentation on the server CPU",
+    "purpose": "server",
+    "family": "Qwen2.5",
+    "directory": "models/server/qwen2.5-1.5b-instruct",
+    "providers": [
+      "cpu"
     ],
-    "files": []
+    "format": "INT4",
+    "context": 8192,
+    "license": "Apache-2.0 base (retain conversion notices)",
+    "template": "ChatML",
+    "dependencies": [],
+    "revision": "88736c2e1167ab73c7ed9e82d0fe546273c5e03d",
+    "source": "https://huggingface.co/keisuke-miyako/Qwen2.5-1.5B-Instruct-onnx-int4/resolve/88736c2e1167ab73c7ed9e82d0fe546273c5e03d",
+    "optional": true,
+    "files": [
+      {
+        "name": "genai_config.json",
+        "size": 1519,
+        "sha256": "d8e0b9cd680e9a665a06087342d96649b7012c4a9b18a788d945c74b793c47ae"
+      },
+      {
+        "name": "model.onnx",
+        "size": 220081,
+        "sha256": "d11cc30e2f7bd5219da788572638e5b351487ebf28971da7a3371688479b576a"
+      },
+      {
+        "name": "model.onnx.data",
+        "size": 1919811584,
+        "sha256": "e79ff7b9be7e4f9583d1c09ea64676bf56f13cdb028b87f9df68994cb3ec5b2b"
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 11421896,
+        "sha256": "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "size": 4686,
+        "sha256": "0a04a9d7d4a62b28482bdfe726c122756de85714fb64166ace92ae75b8f57614"
+      },
+      {
+        "name": "chat_template.jinja",
+        "size": 2507,
+        "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f"
+      }
+    ]
   },
   {
     "id": "QwenCoder1_5B",

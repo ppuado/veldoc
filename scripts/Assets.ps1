@@ -197,65 +197,6 @@ function Install-Asset($item,$file,$target,$row) {
     Publish-Asset $part $target
 }
 
-function Get-ModelTreeUrl($item) {
-    if($item.source -cnotmatch '^https://huggingface\.co/([\w.-]+/[\w.-]+)/resolve/([a-f0-9]{40})$' -or
-        $Matches[2] -cne $item.revision){throw "Invalid pinned revision for $($item.id)"}
-    return "https://huggingface.co/api/models/$($Matches[1])/tree/$($item.revision)"
-}
-
-function Read-ModelReceipt($item,$path) {
-    if((Get-Item -LiteralPath $path).Length -gt 65536){throw 'Oversized checksum receipt.'}
-    $receipt=Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-    if($receipt.revision -cne $item.revision -or $receipt.id -cne $item.id -or
-        $receipt.files.Count -ne $item.requiredFiles.Count){throw "Wrong checksum receipt for $($item.id)"}
-    foreach($name in $item.requiredFiles){
-        $entry=@($receipt.files | Where-Object name -CEQ $name)
-        if($entry.Count -ne 1 -or $entry[0].sha256 -notmatch '^[0-9a-f]{64}$' -or
-            [long]$entry[0].size -lt 1 -or [long]$entry[0].size -gt 4GB){throw "Invalid receipt entry for $name"}
-        [pscustomobject]@{name=$name;size=[long]$entry[0].size;sha256=$entry[0].sha256}
-    }
-}
-
-function New-ModelReceipt($item,$path) {
-    # Resolve only an immutable commit. Never take download paths from the remote tree.
-    $tmp=[IO.Path]::GetTempFileName()
-    try {
-        $null=Request-WindowsAsset (Get-ModelTreeUrl $item) $tmp 0 1MB
-        $tree=Get-Content -LiteralPath $tmp -Raw -Encoding UTF8 | ConvertFrom-Json
-        $files=foreach($name in $item.requiredFiles){
-            $found=@($tree | Where-Object {$_.type -eq 'file' -and $_.path -ceq $name})
-            if($found.Count -ne 1){throw "Missing or ambiguous upstream file $name"}
-            $node=$found[0]
-            $size=[long]$node.size
-            if($size -lt 1 -or $size -gt 4GB){throw "Unexpected size for $name"}
-            if($node.lfs){
-                $digest=$node.lfs.oid
-                if($digest -notmatch '^[a-f0-9]{64}$' -or $node.lfs.size -ne $size){throw "Bad LFS metadata for $name"}
-            } else {
-                # Small Git blobs expose a Git object ID instead of a content SHA256.
-                if($size -gt 2MB -or $node.oid -notmatch '^[a-f0-9]{40}$'){throw "Missing LFS checksum for $name"}
-                $null=Request-WindowsAsset "$($item.source)/$name" $tmp 0 $size
-                $bytes=[IO.File]::ReadAllBytes($tmp)
-                $prefix=[Text.Encoding]::ASCII.GetBytes("blob $size"+[char]0)
-                $git=[Convert]::ToHexString([Security.Cryptography.SHA1]::HashData([byte[]]($prefix+$bytes)))
-                if($bytes.Length -ne $size -or $git -ne $node.oid){throw "Wrong Git blob for $name"}
-                $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
-                if(!$Force){
-                    $target=Join-Path (Split-Path $path) $name
-                    if(!(Test-Path -LiteralPath $target)){
-                        [IO.File]::WriteAllBytes("$target.partial",$bytes)
-                    }
-                }
-            }
-            [pscustomobject]@{name=$name;size=$size;sha256=$digest.ToLowerInvariant()}
-        }
-        $receipt=@{id=$item.id;revision=$item.revision;files=@($files)} | ConvertTo-Json -Depth 5
-        [IO.File]::WriteAllText("$path.partial",$receipt)
-        $null=Read-ModelReceipt $item "$path.partial"
-        Publish-Asset "$path.partial" $path
-    } finally {Remove-Item -LiteralPath $tmp -Force}
-}
-
 function Invoke-Assets($operation) {
     $packages = @{}
     $rows = @()
@@ -263,22 +204,7 @@ function Invoke-Assets($operation) {
     Write-Host "Asset root: $AssetRoot"
     foreach ($item in $items) {
         Write-Host "Selected $($item.id) ($($item.revision))"
-        if($item.requiredFiles){
-            $receiptPath=Join-Path "$AssetRoot/$($item.directory)" 'checksums.json'
-            if($DryRun -and !(Test-Path -LiteralPath $receiptPath)){
-                Write-Host "Would stage about $([math]::Round($item.estimatedBytes/1e9,2)) GB from $($item.source)"
-                foreach($name in $item.requiredFiles){Write-Host "Check or download $($item.directory)/$name"}
-                continue
-            }
-            if($operation -eq 'Download' -and !$DryRun -and ($Force -or !(Test-Path -LiteralPath $receiptPath))){
-                [IO.Directory]::CreateDirectory((Split-Path $receiptPath)) | Out-Null
-                New-ModelReceipt $item $receiptPath
-            }
-            if(!(Test-Path -LiteralPath $receiptPath)){throw "Missing $receiptPath. Transfer the complete model folder including checksums.json."}
-            $item.files=@(Read-ModelReceipt $item $receiptPath)
-            $item.files+= [pscustomobject]@{name='checksums.json';size=(Get-Item -LiteralPath $receiptPath).Length;
-                sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $receiptPath).Hash}
-        }
+        if(!$item.files.Count){throw "No files listed for $($item.id). Check the model catalogue."}
         $row = [pscustomobject]@{Component=$item.id;Expected=$item.files.Count;Valid=0;Skipped=0;
             Reused=0;Downloaded=0;Resumed=0;Missing=0;Invalid=0;Installed=[long]0;Transferred=[long]0}
         $rows += $row

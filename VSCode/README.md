@@ -22,7 +22,9 @@ Switch the action to **Ask** and enter a [file or folder command](../README.md#f
 
 ### Microphone
 
-Click the microphone in the prompt to record from the Windows default input. Wait for **Recording**, speak, then click **✓** to finish. Each take ends automatically at 30 seconds. **×** cancels recording or transcription. Hiding the sidebar cancels as well. The transcript replaces selected prompt text or goes at the cursor. Review it and press **Send** when ready. Record another take to extend a prompt.
+Click the microphone and wait for **Recording**. The timer shows elapsed minutes and seconds. Keep the sidebar open, speak for as long as needed, then click **✓ Finish**. Whisper processes consecutive sections locally while you speak. Long takes can take a while to finish on a slower CPU. Only the combined transcript is inserted into the prompt. Check it before pressing **Send**. Split prompts longer than 8,000 characters before sending.
+
+**×** cancels recording or transcription. Hiding the sidebar or changing repositories cancels the take. The VS Code status bar shows when recording is active. A device failure displays an interruption warning. Silence alone does not end recording. Audio stays in memory.
 
 The VSIX bundles the Windows x64 CPU ONNX Runtime 1.23.0 and its notices. A private .NET 10 bridge captures 16 kHz mono PCM in memory, runs English Whisper locally and exits after each take. Dictation works without a browser, a running site or internet access. Only the transcript and status return to the editor. Chat and documentation requests still need the local service. To work with the service stopped, disable **CodeAssistant: Auto Start** in user settings before reopening the window.
 
@@ -50,7 +52,7 @@ dotnet dev-certs https --trust
 .\VSCode\Build.ps1
 .\VSCode\Install-Server.ps1
 .\VSCode\Register-Speech.ps1
-code --install-extension .\VSCode\bin\CodeAssistant-0.5.1.vsix --force
+code --install-extension .\VSCode\bin\CodeAssistant-0.5.2.vsix --force
 code --new-window .\Sample\Inventory
 ```
 
@@ -63,10 +65,11 @@ dotnet test CodeAssistant.slnx -c Release --no-restore
 dotnet test VSCode/Bridge.Tests -c Release
 .\VSCode\Build.ps1
 .\VSCode\Test.ps1 -Speech
+node --experimental-websocket .\Tests\Browser.cjs --panel
 .\VSCode\Test.ps1
 .\VSCode\Test.ps1 -Workflow
 ```
 
 The first extension test expects the exact sample folder registered on the default local service. It uses a temporary profile to install the VSIX, open the real sidebar and verify that it connects with an active SQL selection. The longer workflow starts a temporary service on 7163 and uses a fresh fictional folder, real VS Code buffers, the native diff editor and a live CPU model. It scripts the sidebar messages, including answers to confirmation questions. It checks streaming chat, selection, resume, citations, conflicts, reviewed changes and a linked SQL draft. Only the isolated test profile skips the trust prompt for the fixed fixture.
 
-The independent bridge tests need Windows SAPI with an English voice and both staged English models under the repository's `assets\models\speech`. They synthesise audio in memory and run real CPU transcription. The `-Speech` profile leaves port 7164 unused, disables automatic startup and scripts the sidebar controller with simulated microphone events. Neither test records your microphone. For a live check, dictate “Explain the inventory report”, finish, confirm the editable transcript appears without a chat turn, then cancel a second take and verify the prompt is unchanged.
+The independent bridge tests need Windows SAPI with an English voice and both staged English models under the repository's `assets\models\speech`. They check sample order over 184 seconds of synthetic input, synthesise speech in memory and run real CPU transcription. The `-Speech` profile leaves port 7164 unused, disables automatic startup and scripts the sidebar controller with simulated microphone events. Neither test records your microphone. For a live check, say “inventory”, continue speaking past 30 seconds, say “report”, finish, confirm the editable transcript appears without a chat turn, then cancel a second take and verify the prompt is unchanged.

@@ -2,20 +2,28 @@ using Microsoft.ML.OnnxRuntime;
 using System.Text;
 using System.Text.Json;
 
-static class Whisper
+sealed class Whisper(SpeechAssets assets) : IDisposable
 {
     const int End=50256, Start=50257, NoTimestamps=50362;
 
-    public static string Transcribe(SpeechAssets assets, ReadOnlySpan<short> samples)
+    InferenceSession? encoder,decoder;
+
+    public void Dispose()
+    {
+        decoder?.Dispose();
+        encoder?.Dispose();
+    }
+
+    public string Transcribe(ReadOnlySpan<short> samples)
     {
         if(samples.Length>480000) throw new ArgumentOutOfRangeException(nameof(samples));
         if(samples.Length<3200 || !samples.ContainsAnyExceptInRange((short)-100,(short)100)) return "";
         using var options=new SessionOptions { IntraOpNumThreads=Math.Clamp(Environment.ProcessorCount/2,1,4) };
         using var run=new RunOptions();
-        using var encoder=new InferenceSession(assets.Read(SpeechAssets.Encoder),options);
+        encoder??=new InferenceSession(assets.Read(SpeechAssets.Encoder),options);
         using var features=OrtValue.CreateTensorValueFromMemory(LogMel.Extract(samples),[1,80,3000]);
         using var hidden=encoder.Run(run,["input_features"],[features],encoder.OutputNames);
-        using var decoder=new InferenceSession(assets.Read(SpeechAssets.Decoder),options);
+        decoder??=new InferenceSession(assets.Read(SpeechAssets.Decoder),options);
         using var config=JsonDocument.Parse(assets.Read(SpeechAssets.Generation));
         var suppressed=config.RootElement.GetProperty("suppress_tokens").EnumerateArray().Select(x=>x.GetInt32()).ToArray();
         var tokens=Decode(decoder,run,hidden.First(),suppressed);

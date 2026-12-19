@@ -6,6 +6,16 @@ $All=$Force=$DryRun=$false
 $Model=@('Qwen3_4B','Granite41_3B','Qwen3_1_7B','Qwen25_1_5B')
 . "$PSScriptRoot/Assets.ps1"
 if($items.Count -ne 4 -or ($items | Where-Object { $_.purpose -ne 'server' -or !$_.optional })){throw 'Unexpected assets'}
+# At this revision the tokenizer is a regular Git file larger than the old 2 MiB limit.
+# Its content hash must be available offline, independent of remote LFS metadata.
+$granite=$items | Where-Object id -eq 'Granite41_3B'
+if($granite.revision -eq '960bf053f3a36171a55c65ee1a2914af503bc7c8'){
+    $tokenizer=@($granite.files | Where-Object name -ceq 'tokenizer.json')
+    if($tokenizer.Count -ne 1 -or $tokenizer[0].size -ne 7153434 -or
+        $tokenizer[0].sha256 -ne '24665f2815ee47aba521e4710bfc52f8ca045a552ec3f60925cce5e0edecb657'){
+        throw 'Missing or incorrect Granite tokenizer pin.'
+    }
+}
 $requests=[Collections.Generic.List[string]]::new()
 function Get-FixtureBytes($name) {return ,[Text.Encoding]::UTF8.GetBytes("fictional:$name")}
 foreach($profile in $items){

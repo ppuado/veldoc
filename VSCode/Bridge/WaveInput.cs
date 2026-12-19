@@ -47,45 +47,71 @@ static class WaveInput
         if(result!=0) throw new IOException("Microphone unavailable.");
     }
 
-    // One pinned buffer covers Whisper's 30 second window. The extension terminates
-    // this short-lived process on cancellation, including during native inference.
-    public static async Task<int> Record(short[] samples,Action started)
+    // Queue multiple buffers before starting the device. While Windows fills the
+    // next one, copy the completed audio and immediately recycle its header.
+    public static async Task Record(Action<ReadOnlyMemory<short>> append,Action started,CancellationToken token)
     {
-        var headers=GC.AllocateArray<WaveHeader>(1,pinned:true);
-        var header=Marshal.UnsafeAddrOfPinnedArrayElement(headers,0);
+        const int buffers=12, block=4000; // 250 ms per buffer at 16 kHz
+        const uint done=1; // WHDR_DONE
+        var headers=GC.AllocateArray<WaveHeader>(buffers,pinned:true);
+        var samples=GC.AllocateArray<short>(buffers*block,pinned:true);
         var size=(uint)Marshal.SizeOf<WaveHeader>();
-        var pin=GCHandle.Alloc(samples,GCHandleType.Pinned);
+        nint Header(int i)=>Marshal.UnsafeAddrOfPinnedArrayElement(headers,i);
+        int prepared=0,next=0;
+        void Drain(bool recording,nint device)
+        {
+            for(int i=0;i<buffers && (Volatile.Read(ref headers[next].Flags)&done)!=0;i++)
+            {
+                int count=checked((int)headers[next].Recorded)/sizeof(short);
+                if(count>block || (recording && count==0)) throw new IOException();
+                if(count>0) append(samples.AsMemory(next*block,count));
+                if(recording)
+                {
+                    headers[next].Recorded=0;
+                    Check(waveInAddBuffer(device,Header(next),size));
+                }
+                next=(next+1)%buffers;
+            }
+        }
+
+        Check(Open(out var handle,0));
         try
         {
-            headers[0].Data=pin.AddrOfPinnedObject();
-            headers[0].Length=(uint)samples.Length*2;
-            Check(Open(out var handle,0));
-            try
+            for(int i=0;i<buffers;i++)
             {
-                Check(waveInPrepareHeader(handle,header,size));
-                try
-                {
-                    Check(waveInAddBuffer(handle,header,size));
-                    Check(waveInStart(handle));
-                    started();
-                    var command=Task.Run(Console.ReadLine);
-                    if(await Task.WhenAny(command,Task.Delay(TimeSpan.FromSeconds(30)))==command &&
-                       await command!="finish") throw new OperationCanceledException();
-                    Check(waveInStop(handle)); // Return the current, possibly partial buffer.
-                }
-                finally
-                {
-                    var reset=waveInReset(handle);
-                    Check(waveInUnprepareHeader(handle,header,size));
-                    Check(reset);
-                }
-                return checked((int)headers[0].Recorded/2);
+                headers[i].Data=Marshal.UnsafeAddrOfPinnedArrayElement(samples,i*block);
+                headers[i].Length=block*sizeof(short);
+                Check(waveInPrepareHeader(handle,Header(i),size));
+                prepared++;
+                Check(waveInAddBuffer(handle,Header(i),size));
             }
-            finally { waveInClose(handle); }
+            Check(waveInStart(handle));
+            started();
+            var command=Task.Run(Console.ReadLine);
+            long lastBuffer=Environment.TickCount64;
+            while(!command.IsCompleted)
+            {
+                token.ThrowIfCancellationRequested();
+                if((Volatile.Read(ref headers[next].Flags)&done)!=0)
+                {
+                    Drain(true,handle);
+                    lastBuffer=Environment.TickCount64;
+                }
+                // A working device returns PCM even in silence.
+                else if(Environment.TickCount64-lastBuffer>5000) throw new IOException();
+                await Task.Delay(40,token);
+            }
+            if(await command!="finish") throw new OperationCanceledException();
+            Check(waveInStop(handle));
+            Check(waveInReset(handle));
+            Drain(false,handle); // Includes the final partial buffer, in queue order.
         }
         finally
         {
-            pin.Free();
+            waveInReset(handle);
+            for(int i=0;i<prepared;i++) waveInUnprepareHeader(handle,Header(i),size);
+            waveInClose(handle);
+            Array.Clear(samples);
             GC.KeepAlive(headers);
         }
     }

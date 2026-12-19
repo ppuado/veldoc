@@ -63,6 +63,19 @@ function exercise(){
         el('confirm').click()
         check(last().confirmPath===trash.confirmPath && last().index===0,'exact path survives refresh')
         close()
+        send({dictating:'starting',status:''})
+        send({dictating:'recording'})
+        check(el('finish').offsetHeight && el('phase').textContent==='Recording','visible finish')
+        check(/^\d+:\d\d$/.test(el('elapsed').textContent),'elapsed time without cutoff')
+        el('finish').click()
+        check(last().action==='finish','manual finish')
+        send({dictating:'transcribing'})
+        check(el('finish').hidden && !el('cancel').hidden,'cancel while transcribing')
+        send({transcript:'a'.repeat(8100),status:'Inserted'})
+        send({dictating:false})
+        check(el('prompt').value.length>8100 && el('status').textContent.includes('split'),'long transcript retained')
+        send({status:'Dictation stopped.',dictationError:true})
+        check(el('status').classList.contains('interrupted'),'interruption warning')
         return 'passed'
     } catch(error){return error.message}
 }

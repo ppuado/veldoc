@@ -2,6 +2,20 @@
 
 Extract the ZIP into a new folder. Run PowerShell 7.4 or later there. Use the ASP.NET Core 10 x64 runtime with a trusted localhost development certificate. The .NET 10 SDK includes the runtime and provides `dotnet dev-certs https --trust` for first-time setup. No IIS or separate model server is needed.
 
+## Update VS Code dictation
+
+For an existing setup, transfer only `VSCode\bin\CodeAssistant-0.5.2.vsix` to the machine running VS Code. In the window where you use CodeAssistant, select **Extensions → … → Install from VSIX…** and choose that file. Reload the window. Keep your existing Whisper assets, settings and Kestrel process.
+
+For the default profile you can instead run this from the folder containing the VSIX.
+
+~~~powershell
+code --install-extension .\CodeAssistant-0.5.2.vsix --force
+~~~
+
+If you use the separate demo profile launched by `Open-Demo.ps1`, extract the updated Windows ZIP into a new folder. Use `.\VSCode\Open-Demo.ps1` from that folder for future launches. The old launcher reinstalls its bundled extension.
+
+In Extensions check **CodeAssistant 0.5.2**. Start the microphone, wait for **Recording**, keep the sidebar open and speak past 0:30. Say another sentence, choose **✓ Finish** and check that both parts appear before you send. **×** cancels. Hiding the sidebar or changing repositories also cancels.
+
 ## Try the demo
 
 ~~~powershell
@@ -85,7 +99,7 @@ You can keep coding and hide the sidebar while progress streams. Keep that VS Co
 
 The scanner checks up to 1,000 entries and 12 million characters of eligible text per checkout. It groups the target by project folder or top-level directory, combines excess folders into an eighth group and samples up to four batches per group. Each batch holds about 2,700 characters. Check coverage counts, linked sources and candidate dependencies before applying. A source link identifies a sampled file and line. Name matches alone cannot establish runtime behaviour.
 
-Browser overviews continue to use the existing single-draft workflow. Browser dictation and VS Code speech are unchanged.
+Browser overviews and browser dictation are unchanged.
 
 ## Open another repository in the same VS Code window
 
@@ -103,7 +117,7 @@ Registration records the checkout path and permissions in your private Windows p
 
 ~~~powershell
 .\Register-Repository.ps1 -Path (Read-Host 'Documentation target') -UpdateDocs
-.\VSCode\Install-Extension.ps1 -Package .\VSCode\bin\CodeAssistant-0.5.1.vsix
+.\VSCode\Install-Extension.ps1 -Package .\VSCode\bin\CodeAssistant-0.5.2.vsix
 .\scripts\Start-Kestrel.ps1 -BrowserInference
 ~~~
 

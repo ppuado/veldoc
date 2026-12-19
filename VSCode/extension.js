@@ -70,7 +70,7 @@ class Session {
                     this.schedule(true)
                     this.detectMic()
                 }
-                else this.voice?.abort()
+                else this.voice?.abort('The sidebar was hidden.')
             }),
             panel.webview.onDidReceiveMessage(m=>this.receive(m)))
         panel.webview.html=readFileSync(path.join(__dirname,'panel.html'),'utf8').replaceAll('NONCE',randomUUID())
@@ -110,9 +110,11 @@ class Session {
         if (this.closed || this.busy || this.draft) return
         if (this.voice) {
             this.syncAfterVoice=true
-            try {
-                if (activeRoot().uri.toString()!==this.root?.uri.toString()) this.voice.abort()
-            } catch {this.voice.abort()}
+            if (this.root) {
+                try {
+                    if (activeRoot().uri.toString()!==this.root.uri.toString()) this.voice.abort('The active folder changed.')
+                } catch {this.voice.abort('The active folder is unavailable.')}
+            }
             return
         }
         const epoch=++this.epoch
@@ -492,10 +494,17 @@ class Session {
     async dictate() {
         if (!this.mic || this.voice || this.busy || this.draft || this.closed || !workspace.isTrusted) return
         const controller=this.voice=new AbortController()
+        const indicator=ui.createStatusBarItem(vscode.StatusBarAlignment.Right,100)
+        indicator.name='CodeAssistant dictation'
+        indicator.command='codeassistant.open'
+        indicator.tooltip='Open CodeAssistant to finish or cancel dictation'
         this.send({dictating:'starting',status:''})
         try {
             const result=await this.speech.dictate(controller,phase=>{
-                if (!controller.signal.aborted) this.send({dictating:phase})
+                if (controller.signal.aborted) return
+                indicator.text=phase==='recording'?'$(record) CodeAssistant recording':'$(sync~spin) Transcribing locally'
+                indicator.show()
+                this.send({dictating:phase})
             })
             controller.signal.throwIfAborted()
             if (result.unavailable) {
@@ -505,8 +514,16 @@ class Session {
                 throw new Error('Check the Windows microphone, permissions and local Whisper files, then refresh.')
             }
             this.send({transcript:result.text,status:result.text?'Transcript inserted. Review before sending.':'No speech detected. Try again.'})
-        } catch(error) {this.send({status:controller.signal.aborted?'Dictation cancelled.':error.message})}
-        finally {
+        } catch(error) {
+            const reason=controller.signal.reason
+            if(controller.signal.aborted && typeof reason!=='string') this.send({status:'Dictation cancelled.'})
+            else if(!this.closed) {
+                const status='Dictation stopped. '+(controller.signal.aborted?reason:error.message)
+                this.send({status,dictationError:true})
+                ui.setStatusBarMessage('$(warning) '+status,15000)
+            }
+        } finally {
+            indicator.dispose()
             this.voice=null
             this.send({dictating:false})
             if (this.syncAfterVoice) {this.syncAfterVoice=false;this.schedule()}

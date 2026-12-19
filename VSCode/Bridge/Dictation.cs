@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Threading.Channels;
 
 static class Dictation
 {
@@ -18,7 +19,8 @@ static class Dictation
             }
             var assets=SpeechAssets.Find(root,model,stamp);
             if(assets==null) { Send(new {unavailable=true}); return 0; }
-            await Process(WaveInput.Record,samples=>Whisper.Transcribe(assets,samples.Span),Send);
+            using var whisper=new Whisper(assets);
+            await Process(WaveInput.Record,samples=>whisper.Transcribe(samples.Span),Send);
             return 0;
         }
         catch(OperationCanceledException) { return 1; }
@@ -29,16 +31,78 @@ static class Dictation
     internal static SpeechAssets[] Available(string root,string stamp)=>
         new[]{"WhisperBaseEn","WhisperSmallEn"}.Select(id=>SpeechAssets.Find(root,id,stamp)).OfType<SpeechAssets>().ToArray();
 
-    internal static async Task Process(Func<short[],Action,Task<int>> record,
+    internal static async Task Process(Func<Action<ReadOnlyMemory<short>>,Action,CancellationToken,Task> record,
         Func<ReadOnlyMemory<short>,string> transcribe,Action<object> send)
     {
-        var samples=new short[30*16000];
+        // Native capture must never wait on CPU inference. Only one worker uses
+        // the model, and only the final joined text leaves the bridge.
+        using var stop=new CancellationTokenSource();
+        var queue=Channel.CreateUnbounded<short[]>(new(){SingleReader=true,SingleWriter=true});
+        var parts=new List<string>();
+        var worker=Task.Run(async ()=>{
+            try
+            {
+                await foreach(var chunk in queue.Reader.ReadAllAsync())
+                {
+                    try
+                    {
+                        if(stop.IsCancellationRequested) return;
+                        var text=transcribe(chunk).Trim();
+                        if(text.Length>0) parts.Add(text);
+                    }
+                    finally { Array.Clear(chunk); }
+                }
+            }
+            catch { stop.Cancel(); throw; }
+        });
+        var window=new short[30*16000];
+        int used=0;
+        void Append(ReadOnlyMemory<short> block)
+        {
+            while(!block.IsEmpty)
+            {
+                int n=Math.Min(block.Length,window.Length-used);
+                block.Span[..n].CopyTo(window.AsSpan(used));
+                block=block[n..];
+                used+=n;
+                if(used<window.Length) continue;
+                int split=QuietBoundary(window);
+                queue.Writer.TryWrite(window[..split]);
+                used-=split;
+                window.AsSpan(split).CopyTo(window);
+                window.AsSpan(used).Clear();
+            }
+        }
         try
         {
-            int count=await record(samples,()=>send(new {phase="recording"}));
+            await record(Append,()=>send(new {phase="recording"}),stop.Token);
             send(new {phase="transcribing"});
-            send(new {text=transcribe(samples.AsMemory(0,count))});
+            if(used>0) queue.Writer.TryWrite(window[..used]);
         }
-        finally { Array.Clear(samples); }
+        catch { stop.Cancel(); throw; }
+        finally
+        {
+            Array.Clear(window);
+            queue.Writer.Complete();
+            try { await worker; }
+            finally { while(queue.Reader.TryRead(out var chunk)) Array.Clear(chunk); }
+        }
+        send(new {text=string.Join(' ',parts)});
+    }
+
+    // Prefer a pause near the end of the window. Keep the rest for the next
+    // window, including at least one second so the final word isn't too short.
+    static int QuietBoundary(ReadOnlySpan<short> samples)
+    {
+        const int frame=1600;
+        int split=0;
+        long best=long.MaxValue;
+        for(int start=25*16000;start<29*16000;start+=frame)
+        {
+            long power=0;
+            foreach(int sample in samples.Slice(start,frame)) power+=sample*sample;
+            if(power<=best) { best=power; split=start+frame/2; }
+        }
+        return split;
     }
 }

@@ -13,23 +13,34 @@ public class DictationTests
     }
 
     [Fact]
-    public async Task FinishTranscribesOnlyRecordedSamplesThenClearsBuffer()
+    public async Task LongTakePreservesAllSamplesInOrderAndClearsEachWindow()
     {
-        short[]? buffer=null;
         var messages=new List<string>();
-        await Dictation.Process((samples,started)=>{
+        var audio=new short[184*16000+317];
+        for(int i=0;i<audio.Length;i++) audio[i]=(short)(500+i%1000);
+        audio.AsSpan(27*16000,1600).Clear(); // Deliberate pause for the first cut.
+        var windows=new List<ReadOnlyMemory<short>>();
+        int offset=0;
+        var first=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Dictation.Process(async (append,started,token)=>{
             started();
-            buffer=samples;
-            samples[0]=128;
-            return Task.FromResult(1);
+            for(int i=0;i<audio.Length;i+=4000)
+                append(audio.AsMemory(i,Math.Min(4000,audio.Length-i)));
+            await first.Task.WaitAsync(TimeSpan.FromSeconds(5),token);
+            Assert.Single(messages); // Still recording while Whisper works.
         },pcm=>{
-            Assert.Equal(1,pcm.Length);
-            Assert.Equal(128,pcm.Span[0]);
-            return "fixture";
+            Assert.InRange(pcm.Length,1,480000);
+            if(offset==0) Assert.Equal(27*16000+800,pcm.Length);
+            Assert.True(pcm.Span.SequenceEqual(audio.AsSpan(offset,pcm.Length)));
+            offset+=pcm.Length;
+            windows.Add(pcm);
+            first.TrySetResult();
+            return " part"+windows.Count+" ";
         },m=>messages.Add(System.Text.Json.JsonSerializer.Serialize(m)));
-        Assert.Equal(["{\"phase\":\"recording\"}","{\"phase\":\"transcribing\"}","{\"text\":\"fixture\"}"],messages);
-        Assert.NotNull(buffer);
-        Assert.False(buffer.AsSpan().ContainsAnyExcept((short)0));
+        Assert.Equal(audio.Length,offset);
+        Assert.Equal(["{\"phase\":\"recording\"}","{\"phase\":\"transcribing\"}",
+            "{\"text\":\"part1 part2 part3 part4 part5 part6 part7\"}"],messages);
+        Assert.All(windows,w=>Assert.False(w.Span.ContainsAnyExcept((short)0)));
     }
 
     [Theory]
@@ -37,17 +48,25 @@ public class DictationTests
     [InlineData(false)]
     public async Task CancelOrFailureDiscardsAudio(bool cancel)
     {
-        short[]? buffer=null;
-        var error=await Record.ExceptionAsync(()=>Dictation.Process((samples,started)=>{
-            buffer=samples;
-            samples[0]=777;
+        var first=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ReadOnlyMemory<short> window=default;
+        var messages=new List<string>();
+        var error=await Record.ExceptionAsync(()=>Dictation.Process(async (append,started,token)=>{
             started();
+            append(Enumerable.Repeat((short)777,480000).ToArray());
+            await first.Task.WaitAsync(TimeSpan.FromSeconds(5),token);
             if(cancel) throw new OperationCanceledException();
-            return Task.FromResult(1);
-        },_=>throw new InvalidDataException(),_=>{}));
+            await Task.Delay(TimeSpan.FromSeconds(5),token);
+        },pcm=>{
+            window=pcm;
+            first.TrySetResult();
+            if(!cancel) throw new InvalidDataException();
+            return "discard me";
+        },m=>messages.Add(System.Text.Json.JsonSerializer.Serialize(m))));
         Assert.IsType(cancel?typeof(OperationCanceledException):typeof(InvalidDataException),error);
-        Assert.NotNull(buffer);
-        Assert.False(buffer.AsSpan().ContainsAnyExcept((short)0));
+        Assert.False(window.IsEmpty);
+        Assert.False(window.Span.ContainsAnyExcept((short)0));
+        Assert.Equal(["{\"phase\":\"recording\"}"],messages);
     }
 
     [Fact]
@@ -62,22 +81,38 @@ public class DictationTests
     [Theory]
     [InlineData("WhisperBaseEn")]
     [InlineData("WhisperSmallEn")]
-    public void LocalTranscription(string model)
+    public async Task LocalTranscriptionAcrossThirtySeconds(string model)
     {
         var assets=SpeechAssets.Find(Root,model);
         Assert.NotNull(assets);
         Assert.Equal(assets.Stamp,SpeechAssets.Find(Root,model,assets.Stamp)?.Stamp);
-        Assert.Empty(Whisper.Transcribe(assets,new short[16000]));
+        using var whisper=new Whisper(assets);
+        Assert.Empty(whisper.Transcribe(new short[16000]));
         // Windows SAPI generates synthetic PCM entirely in memory, without a microphone.
         dynamic voice=Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice")!)!;
-        dynamic stream=Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpMemoryStream")!)!;
-        stream.Format.Type=18; // 16 kHz, 16-bit mono
-        voice.AudioOutputStream=stream;
-        voice.Speak("Please document the inventory report.");
-        byte[] pcm=stream.GetData();
-        var text=Whisper.Transcribe(assets,MemoryMarshal.Cast<byte,short>(pcm));
-        Assert.True(text.Contains("inventory",StringComparison.OrdinalIgnoreCase) &&
-                    text.Contains("report",StringComparison.OrdinalIgnoreCase),"Expected both spoken keywords.");
+        short[] Speak(string sentence)
+        {
+            dynamic memory=Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpMemoryStream")!)!;
+            memory.Format.Type=18; // 16 kHz, 16-bit mono
+            voice.AudioOutputStream=memory;
+            voice.Speak(sentence);
+            byte[] pcm=memory.GetData();
+            return MemoryMarshal.Cast<byte,short>(pcm).ToArray();
+        }
+        var messages=new List<string>();
+        await Dictation.Process((append,started,_)=>{
+            started();
+            append(Speak("Please document the inventory report."));
+            append(new short[30*16000]);
+            append(Speak("Explain how to process a shipping order."));
+            return Task.CompletedTask;
+        },pcm=>whisper.Transcribe(pcm.Span),m=>messages.Add(System.Text.Json.JsonSerializer.Serialize(m)));
+        Assert.Equal(3,messages.Count);
+        using var result=System.Text.Json.JsonDocument.Parse(messages[^1]);
+        var text=result.RootElement.GetProperty("text").GetString()!;
+        int first=text.IndexOf("inventory",StringComparison.OrdinalIgnoreCase);
+        Assert.True(first>=0 && text.IndexOf("shipping",StringComparison.OrdinalIgnoreCase)>first,
+            "Expected both spoken keywords in order across the 30-second boundary.");
     }
 
     [Fact]

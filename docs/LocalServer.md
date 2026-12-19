@@ -22,7 +22,7 @@ This is the minimum for both speech choices and the CPU test below. To match all
 dotnet restore CodeAssistant.slnx
 dotnet publish Web -c Release --no-restore -o ..\Pilot\Server
 .\VSCode\Build.ps1
-Copy-Item .\VSCode\bin\CodeAssistant-0.5.1.vsix ..\Pilot\
+Copy-Item .\VSCode\bin\CodeAssistant-0.5.2.vsix ..\Pilot\
 ~~~
 
 Transfer the folder through the approved channel. The published app needs the x64 ASP.NET Core 10 runtime. The SDK includes it. A prebuilt deployment avoids package restore. If policy blocks executables, scripts or certificate trust, request approval through your administrator.

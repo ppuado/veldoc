@@ -4,7 +4,7 @@
 
 **Upgrading the demo** — Close the old demo window. From its original folder run `.\scripts\Start-Demo.ps1 -Stop` if the demo is still running. Extract the new ZIP into a fresh directory, copy the existing staged assets into its assets directory and run `.\VSCode\Open-Demo.ps1`. When using the source checkout instead, stop the old demo before rebuilding Release.
 
-**For VS Code testing** run `.\VSCode\Open-Demo.ps1` after the Release and VSIX builds below or from the extracted package. It starts a personal server on port 7165 and installs 0.5.1 into a dedicated profile. Orders and Shipping are already registered. Use File → Open Folder to register another checkout from the sidebar. See [the single-repository guide](docs/Harness.md) for everyday use.
+**For VS Code testing** run `.\VSCode\Open-Demo.ps1` after the Release and VSIX builds below or from the extracted package. It starts a personal server on port 7165 and installs 0.5.2 into a dedicated profile. Orders and Shipping are already registered. Use File → Open Folder to register another checkout from the sidebar. See [the single-repository guide](docs/Harness.md) for everyday use.
 
 In VS Code **Ask**, send `/overview` or choose **Draft a repository overview** and submit the prompt. The sidebar shows the target path and waits for you to choose **One self-contained document** or **Overview with linked guides**. Select **Cancel** or press Escape in the sidebar to stop. Saved chats, folder permissions and file confirmations also appear in the sidebar. The server indexes approved files, checks static C# and SQL relationships and summarises bounded groups serially. Without a model it returns a static map. Each draft needs its own review and Apply. See [overview limits and reuse](docs/Harness.md#repository-overviews-in-vs-code).
 
@@ -283,13 +283,13 @@ Use the **CodeAssistant** tab in the secondary sidebar of VS Code 1.106 or later
 .\VSCode\Build.ps1
 .\VSCode\Install-Server.ps1
 .\VSCode\Register-Speech.ps1
-code --install-extension .\VSCode\bin\CodeAssistant-0.5.1.vsix --force
+code --install-extension .\VSCode\bin\CodeAssistant-0.5.2.vsix --force
 code --new-window .\Sample\Inventory
 ```
 
 The open VS Code folder determines the root. Select a source file to document it or open existing Markdown to edit it. Selected lines become removable context. The sidebar offers installed server CPU models and root and system templates. **Review changes** opens a read-only VS Code diff. **Apply** saves only the reviewed version. Editing existing Markdown outside docs requires the separate `UpdateOtherMarkdown` grant alongside `CreateDocs` and `UpdateDocs`. The main solution builds independently.
 
-VS Code dictation uses the default Windows microphone and local Whisper through the extension bridge. Click the microphone, speak for up to 30 seconds, click **✓** and edit the transcript before sending. **×** cancels. See [microphone setup and staged models](VSCode/README.md#microphone) for the user settings. Web dictation continues to run in the browser.
+VS Code dictation uses the default Windows microphone and local Whisper through the extension bridge. Wait for **Recording**, speak until you choose **✓ Finish**, then review the transcript before sending. Keep the sidebar visible. Hiding it, switching repositories or selecting **×** cancels the take. See [update instructions](docs/Harness.md#update-vs-code-dictation) and [microphone setup](VSCode/README.md#microphone). Browser dictation is independent.
 
 ## Browser and editor rehearsal
 
@@ -319,6 +319,27 @@ dotnet publish Web -c Release --no-restore -o Web\obj\IIS -v quiet
 - The benchmark runs Phi4Mini and QwenCoder7B CPU on localhost port 7164. It records load, first streamed text, total time, CPU, sampled working set, tokens and simple fixture checks. It runs in a separate process from the main app.
 - The Chrome rehearsal uses port 7151, desktop Chrome, Node with WebSocket support (tested on 21.6), Phi4Mini CPU and QwenCoder1_5B WASM. It covers index reuse, a versioned search result, both streaming paths, citation navigation, a conversation link and a conflicting edit followed by a merged review.
 - The [VS Code workflow](VSCode/README.md) uses port 7163 and Phi4Mini. The [IIS Express test](docs/IIS.md) uses the local IIS Express binding on port 44364. Full IIS and real second-account checks are separate.
+
+### Granite tokenizer download
+
+If an older checkout reports `Missing LFS checksum for tokenizer.json` at `Assets.ps1:236`, its downloader rejects ordinary Git files over 2 MiB. The current catalogue pins all six Granite files. On a current checkout run `.\scripts\Get-VelDocAssets.ps1 -Model Granite41_3B`. Keep the scripts and catalogue from the same release.
+
+For an older installation pinned to `960bf053f3a36171a55c65ee1a2914af503bc7c8`, extract `Granite41_3B-checksums.zip` into the old project root and repeat that same command without `-DownloadOnly`. The ZIP supplies only `assets/models/server/granite-4.1-3b/checksums.json`. The older downloader verifies each file against those hashes and reuses matching files. Run `.\scripts\Get-VelDocAssets.ps1 -Model Granite41_3B -VerifyOnly` for an offline check.
+
+### VS Code dictation verification for 0.5.2
+
+For an existing installation, [update the VSIX](docs/Harness.md#update-vs-code-dictation). To reproduce the local checks from source with cached dependencies, both Whisper models and Windows SAPI, run the following commands in PowerShell 7.
+
+~~~powershell
+dotnet test .\VSCode\Bridge.Tests --no-restore -c Release
+.\VSCode\Build.ps1 -NoRestore
+node --experimental-websocket .\Tests\Browser.cjs --panel
+.\VSCode\Test.ps1 -Speech
+dotnet test CodeAssistant.slnx --no-restore
+.\scripts\Export-Harness.ps1 -Destination .\bin\Veldoc-Harness-0.5.2-win-x64.zip
+~~~
+
+All eight bridge tests and 102 solution tests passed. Both Whisper models recognised synthetic speech on either side of 30 seconds. A separate test verified 184 seconds of sample ordering with a simulated transcriber. The panel, simulated speech controller and isolated 0.5.1 to 0.5.2 upgrade passed. The ZIP includes the verified VSIX. Physical microphone capture, the target VM, the browser application and IIS were not exercised in this pass.
 
 ### Sidebar verification for 0.5.1
 

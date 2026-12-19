@@ -25,11 +25,13 @@ function run(mode,controller,notify){
         const lines=createInterface({input:child.stdout})
         child.stderr.resume()
         const stop=()=>child.kill()
-        const timeout=setTimeout(stop,mode==='dictate'?150000:15000)
+        // Only device discovery has a deadline. The user controls recording and
+        // can cancel at any point, including while Whisper finishes queued audio.
+        const timeout=mode==='microphone'?setTimeout(stop,15000):undefined
         const fail=()=>reject(new Error('Local dictation failed. Check the microphone, .NET runtime and Whisper assets.'))
         controller.signal.addEventListener('abort',stop,{once:true})
         child.once('error',fail)
-        child.stdin.on('error',()=>{}) // Finish can race the automatic end of a recording.
+        child.stdin.on('error',()=>{stop();fail()})
         let result
         lines.on('line',line=>{
             try {

@@ -53,7 +53,9 @@ input[type=checkbox]{width:auto}
 #references label{display:block}
 #references{max-height:120px;overflow:auto}
 #ask,#cancel,#finish{border-radius:20px}
-#activity.recording{color:var(--vscode-errorForeground)}
+#activity.recording{color:var(--vscode-errorForeground);font-weight:600;border:1px solid currentColor;padding:6px 8px;border-radius:6px}
+#elapsed{font-variant-numeric:tabular-nums}
+#status.interrupted,#setupMessage.interrupted{color:var(--vscode-errorForeground);font-weight:600}
 #activity.recording::before{background:currentColor;border:none;animation:none;width:9px;height:9px}
 #options{padding:6px 0}
 #options summary{padding:3px 0}
@@ -141,7 +143,8 @@ input[type=checkbox]{width:auto}
 </div>
 </section>
 <footer>
-<div class="row" id="activity" hidden><span id="phase" class="grow">Working…</span><time id="elapsed"></time></div>
+<div class="row wrap" id="activity" hidden><span id="phase" role="status" class="grow">Working…</span><time id="elapsed"></time>
+<button id="finish" class="primary" hidden aria-label="Finish dictation" title="Finish and transcribe">✓ Finish</button></div>
 <div id="status" role="status"></div>
 <div id="editorActions" hidden>
 <button id="review" class="primary">Review changes</button><button id="apply" class="primary">Apply</button>
@@ -168,7 +171,6 @@ input[type=checkbox]{width:auto}
 <select id="mode" aria-label="Action"><option value="document">Document</option><option value="chat" selected>Ask</option></select>
 <span class="grow"></span>
 <button id="mic" hidden aria-label="Dictate with Whisper" title="Dictate locally"><svg><use href="#sound"/></svg></button>
-<button id="finish" class="primary" hidden aria-label="Finish dictation" title="Finish and transcribe"><svg viewBox="0 0 20 20"><path d="M3 10l5 5L17 5"/></svg></button>
 <button id="ask" class="primary" aria-label="Send" title="Send (Enter)"><svg><use href="#up"/></svg></button>
 <button id="cancel" class="primary" hidden aria-label="Stop request" title="Stop">■</button>
 </div></div>
@@ -260,7 +262,10 @@ function progress(){
         const start=Date.now()
         const phases={starting:'Starting microphone…',recording:'Recording',transcribing:'Transcribing locally…'}
         el('phase').textContent=phases[voice] || (cancellable?'Generating locally':'Working…')
-        const tick=()=>el('elapsed').textContent=Math.floor((Date.now()-start)/1000)+'s'+(voice==='recording'?' / 30s':'')
+        const tick=()=>{
+            const seconds=Math.floor((Date.now()-start)/1000)
+            el('elapsed').textContent=voice?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):seconds+'s'
+        }
         tick()
         timer=setInterval(tick,1000)
     }
@@ -408,7 +413,11 @@ window.addEventListener('message',({data:m})=>{
         picker.replaceChildren(...choices)
         picker.value=m.speechId||''
     }
-    if(m.dictating!==undefined){voice=m.dictating;progress()}
+    if(m.dictating!==undefined){
+        voice=m.dictating
+        if(voice==='starting')el('options').open=false
+        progress()
+    }
     if(m.transcript){
         const prompt=el('prompt')
         const from=prompt.selectionStart,to=prompt.selectionEnd
@@ -417,8 +426,13 @@ window.addEventListener('message',({data:m})=>{
         prompt.setRangeText(left+m.transcript+right,from,to,'end')
     }
     if(m.status!==undefined) {
+        for(const id of ['status','setupMessage'])el(id).classList.toggle('interrupted',!!m.dictationError)
         el('status').textContent=m.status
         el('setupMessage').textContent=m.status
+    }
+    if(m.transcript && el('prompt').value.length>el('prompt').maxLength){
+        const warning='Transcript kept. The prompt exceeds 8,000 characters. Copy or split it before sending.'
+        el('status').textContent=el('setupMessage').textContent=warning
     }
     if(m.context)el('contextInfo').textContent=[m.context.system,m.context.root].filter(Boolean).join('\n\n')
     if(m.accepted)el('prompt').value=''

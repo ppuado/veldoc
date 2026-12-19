@@ -50,6 +50,12 @@ module.exports=async function speechTest({Session}) {
     assert.equal(messages.at(-1).dictating,false)
     assert.equal(session.voice,null)
     assert.equal(session.access,undefined)
+    messages.length=0
+    mock.dictate=async (_,notify)=>{notify('recording');throw new Error('Input disconnected.')}
+    await session.receive({action:'mic'})
+    assert.ok(messages.some(m=>m.dictationError && m.status.includes('Dictation stopped.')))
+    assert.ok(!messages.some(m=>m.transcript || m.accepted))
+    assert.equal(session.voice,null)
     session.dispose()
 
     // Exercise the installed bridge and real user settings only in the isolated test profile.
